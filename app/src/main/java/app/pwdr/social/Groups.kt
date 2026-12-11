@@ -139,6 +139,19 @@ object VisiblePeople {
     /** Gibt es mindestens eine aktive Gruppe, in der ich meinen Standort teile? Dann muss beim Aufzeichnen geteilt werden. */
     fun sharesWithAnyGroup(groups: List<GroupRow>, nowMs: Long): Boolean = groups.any { it.isActive(nowMs) && it.shareLocation }
 
+    /**
+     * Aktive Gruppen, in denen ich meinen Standort teile und in denen [personId] Mitglied ist. Über diese Gruppen sieht die
+     * Person mich auch dann, wenn ich die Freigabe als Freund ausgeschaltet habe (der Server prüft beide Wege getrennt).
+     */
+    fun groupsSharingWith(
+        personId: String,
+        groups: List<GroupRow>,
+        members: Map<String, List<GroupMemberRow>>,
+        nowMs: Long,
+    ): List<String> = groups
+        .filter { g -> g.isActive(nowMs) && g.shareLocation && members[g.groupId].orEmpty().any { it.memberId == personId } }
+        .map { it.name }
+
     /** Fehlt die Funktion im Backend (Migration 0006 noch nicht eingespielt)? PostgREST meldet dann PGRST202. */
     fun backendMissing(errorText: String): Boolean =
         "PGRST202" in errorText || "Could not find the function" in errorText || "schema cache" in errorText
@@ -208,6 +221,13 @@ object GroupTexts {
             addAll(v.groupNames)
         }
         if (via.isEmpty()) v.displayName else "${v.displayName} (${via.joinToString(", ")})"
+    }
+
+    /** Hinweis unter dem ausgeschalteten Freigabe-Schalter eines Freundes, null wenn keine Gruppe die Sicht weiter erlaubt. */
+    fun stillSeesViaGroups(groupNames: List<String>): String? = when (groupNames.size) {
+        0 -> null
+        1 -> "Sieht dich weiterhin über die Gruppe \"${groupNames[0]}\""
+        else -> "Sieht dich weiterhin über die Gruppen ${groupNames.joinToString(", ") { "\"$it\"" }}"
     }
 
     fun inviteShareText(code: String, groupName: String, maxUses: Int): String =

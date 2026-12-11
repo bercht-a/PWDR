@@ -87,6 +87,28 @@ class VisiblePeopleTest {
         assertTrue(VisiblePeople.sharesWithAnyGroup(listOf(group("1", share = false), group("2")), now))
     }
 
+    @Test fun groupsSharingWithListsOnlyActiveSharedGroupsOfThatPerson() {
+        val groups = listOf(
+            group("1", "Arosa"),
+            group("2", "Stumm", share = false),
+            group("3", "Alt", expires = "2020-01-01T00:00:00Z"),
+            group("4", "Saison"),
+            group("5", "Ohne"),
+        )
+        val members = mapOf(
+            "1" to listOf(member("a")), "2" to listOf(member("a")), "3" to listOf(member("a")),
+            "4" to listOf(member("a"), member("b")), "5" to listOf(member("b")),
+        )
+        assertEquals(listOf("Arosa", "Saison"), VisiblePeople.groupsSharingWith("a", groups, members, now))
+        assertTrue(VisiblePeople.groupsSharingWith("x", groups, members, now).isEmpty())
+    }
+
+    @Test fun stillSeesViaGroupsText() {
+        assertNull(GroupTexts.stillSeesViaGroups(emptyList()))
+        assertEquals("Sieht dich weiterhin über die Gruppe \"Arosa\"", GroupTexts.stillSeesViaGroups(listOf("Arosa")))
+        assertEquals("Sieht dich weiterhin über die Gruppen \"Arosa\", \"Saison\"", GroupTexts.stillSeesViaGroups(listOf("Arosa", "Saison")))
+    }
+
     @Test fun expiryParsing() {
         assertNull(group("1").expiresAtMs)
         assertTrue(group("1").isActive(now))

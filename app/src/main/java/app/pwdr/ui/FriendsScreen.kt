@@ -270,6 +270,7 @@ internal fun FriendsContent() {
     val share by Social.share.collectAsState()
     val viewers by Social.viewers.collectAsState()
     val groups by Social.groups.collectAsState()
+    val groupMembers by Social.groupMembers.collectAsState()
     val live by Social.live.collectAsState()
     val inviteCode by Social.inviteCode.collectAsState()
     val autoShare by Social.autoShare.collectAsState()
@@ -401,11 +402,17 @@ internal fun FriendsContent() {
             item { Text("Noch keine Freunde.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         items(accepted, key = { it.friendId }) { f ->
+            val shareWithThem = f.friendId !in excluded
+            // Aus als Freund heisst nicht unsichtbar: Gemeinsame Gruppen, in denen ich teile, geben die Sicht weiter frei.
+            val groupNote = if (shareWithThem || !autoShare) null else app.pwdr.social.GroupTexts.stillSeesViaGroups(
+                app.pwdr.social.VisiblePeople.groupsSharingWith(f.friendId, groups, groupMembers, now),
+            )
             FriendRow(
                 friend = f,
                 live = live[f.friendId],
                 nowMs = now,
-                shareWithThem = f.friendId !in excluded,
+                shareWithThem = shareWithThem,
+                groupNote = groupNote,
                 announceOn = f.friendId !in muted,
                 onToggleAnnounce = { on ->
                     val next = if (on) muted - f.friendId else muted + f.friendId
@@ -490,6 +497,7 @@ private fun FriendRow(
     live: LiveRow?,
     nowMs: Long,
     shareWithThem: Boolean,
+    groupNote: String?,
     announceOn: Boolean,
     onToggleAnnounce: (Boolean) -> Unit,
     onToggleShare: (Boolean) -> Unit,
@@ -515,6 +523,9 @@ private fun FriendRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Meinen Standort teilen", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Switch(checked = shareWithThem, onCheckedChange = onToggleShare)
+        }
+        groupNote?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Ansage in der Nähe", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
