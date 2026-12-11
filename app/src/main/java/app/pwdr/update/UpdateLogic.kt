@@ -66,10 +66,60 @@ data class ReleaseDto(
     val assets: List<ReleaseAsset> = emptyList(),
 )
 
-/** Eine verfügbare neuere Version. [apkUrl] ist leer, wenn das Release keine APK-Datei enthält. */
-data class UpdateInfo(val version: String, val tag: String, val pageUrl: String, val apkUrl: String) {
+/**
+ * Eine verfügbare neuere Version. [apkUrl] ist leer, wenn das Release keine APK-Datei enthält, [shaUrl] leer, wenn
+ * keine Prüfsumme (Datei "<apk>.sha256") dabei ist.
+ */
+data class UpdateInfo(val version: String, val tag: String, val pageUrl: String, val apkUrl: String, val shaUrl: String = "") {
     /** Wohin der Knopf führt: direkt zur APK, sonst zur Release-Seite. */
     val target: String get() = apkUrl.ifEmpty { pageUrl }
+}
+
+/** Stand des Downloads einer neuen Version (siehe UpdateInstaller). */
+sealed interface InstallState {
+    val version: String?
+
+    data object Idle : InstallState {
+        override val version: String? = null
+    }
+
+    /** [percent] ist null, wenn die Grösse nicht bekannt ist. */
+    data class Downloading(override val version: String, val percent: Int?) : InstallState
+
+    /** Datei liegt geprüft bereit, die Installation kann starten. */
+    data class Ready(override val version: String) : InstallState
+
+    /** Android muss PWDR erst erlauben, Apps zu installieren. */
+    data class NeedsPermission(override val version: String) : InstallState
+
+    data class Failed(override val version: String, val message: String) : InstallState
+}
+
+/** Was Knopf und Hinweis zu einem Stand zeigen. [hint] null = kein Zusatztext. */
+data class UpdateUi(val button: String, val enabled: Boolean, val hint: String?, val isError: Boolean = false, val progress: Float? = null)
+
+object UpdateTexts {
+    /** Knopf und Hinweis für [info]. Ein Stand, der zu einer anderen Version gehört, zählt nicht. */
+    fun ui(info: UpdateInfo, state: InstallState): UpdateUi {
+        if (info.apkUrl.isEmpty()) return UpdateUi("Zur Seite", true, null)
+        val s = if (state.version == info.version) state else InstallState.Idle
+        return when (s) {
+            InstallState.Idle -> UpdateUi("Herunterladen und installieren", true, null)
+            is InstallState.Downloading -> UpdateUi(
+                if (s.percent != null) "Lädt … ${s.percent} %" else "Lädt …",
+                false,
+                null,
+                progress = s.percent?.let { it / 100f },
+            )
+            is InstallState.Ready -> UpdateUi("Installieren", true, "Heruntergeladen und geprüft.")
+            is InstallState.NeedsPermission -> UpdateUi(
+                "Installation erlauben",
+                true,
+                "Erlaube PWDR in den Einstellungen, Apps zu installieren. Danach geht es von selbst weiter.",
+            )
+            is InstallState.Failed -> UpdateUi("Erneut versuchen", true, s.message, isError = true)
+        }
+    }
 }
 
 object UpdateLogic {
@@ -101,9 +151,32 @@ object UpdateLogic {
             if (best == null || v > best.first) best = v to r
         }
         val r = best?.second ?: return null
-        val apk = r.assets.firstOrNull { it.name.endsWith(".apk") && it.url.startsWith(ALLOWED_PREFIX) }?.url.orEmpty()
-        return UpdateInfo(version = r.tag.removePrefix("v"), tag = r.tag, pageUrl = r.htmlUrl, apkUrl = apk)
+        val apk = r.assets.firstOrNull { it.name.endsWith(".apk") && it.url.startsWith(ALLOWED_PREFIX) }
+        val sha = apk?.let { a -> r.assets.firstOrNull { it.name == a.name + ".sha256" && it.url.startsWith(ALLOWED_PREFIX) } }
+        return UpdateInfo(
+            version = r.tag.removePrefix("v"),
+            tag = r.tag,
+            pageUrl = r.htmlUrl,
+            apkUrl = apk?.url.orEmpty(),
+            shaUrl = sha?.url.orEmpty(),
+        )
     }
+
+    /**
+     * Prüfsumme aus einer .sha256-Datei, wie sha256sum sie schreibt ("<64 Hex-Zeichen>  datei.apk") oder nur der Wert.
+     * Kleinbuchstaben, null wenn keine gültige Prüfsumme drinsteht.
+     */
+    fun parseSha256(text: String): String? {
+        val first = text.trim().split(Regex("\\s+")).firstOrNull()?.lowercase() ?: return null
+        return first.takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+    }
+
+    /** Dateiname für eine heruntergeladene Version, ohne Zeichen, die im Dateisystem stören. */
+    fun apkFileName(version: String): String = "pwdr-" + version.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".apk"
+
+    /** Version aus einem Dateinamen von [apkFileName], null wenn er nicht passt. */
+    fun versionOfFile(name: String): AppVersion? =
+        if (name.startsWith("pwdr-") && name.endsWith(".apk")) AppVersion.parse(name.removePrefix("pwdr-").removeSuffix(".apk")) else null
 
     /** Ist seit der letzten Prüfung genug Zeit vergangen? Eine Uhr, die zurückgestellt wurde, löst die Prüfung aus. */
     fun isDue(lastCheckMs: Long, nowMs: Long, intervalMs: Long = 24 * 3_600_000L): Boolean =

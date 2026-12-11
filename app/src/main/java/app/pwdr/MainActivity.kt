@@ -25,6 +25,12 @@ class MainActivity : FragmentActivity() {
         Social.handleDeepLink(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Zurück aus der Einstellung "Apps installieren erlauben": Installation gleich fortsetzen.
+        app.pwdr.update.UpdateInstaller.onResume()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

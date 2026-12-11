@@ -104,6 +104,62 @@ class UpdateLogicTest {
         assertNull(UpdateLogic.parse("""{"message":"rate limit"}"""))
     }
 
+    // ---------------------------------------------------------------- Download und Installation
+
+    private val tagBase = "https://github.com/bercht-a/PWDR/releases/download/v0.1.0-alpha.13"
+
+    @Test fun findsChecksumNextToApk() {
+        val r = ReleaseDto(
+            tag = "v0.1.0-alpha.13", prerelease = true, htmlUrl = "https://github.com/bercht-a/PWDR/releases/tag/v0.1.0-alpha.13",
+            assets = listOf(
+                ReleaseAsset("pwdr-0.1.0-alpha.13.apk.sha256", "$tagBase/pwdr-0.1.0-alpha.13.apk.sha256"),
+                ReleaseAsset("pwdr-0.1.0-alpha.13.apk", "$tagBase/pwdr-0.1.0-alpha.13.apk"),
+            ),
+        )
+        val u = UpdateLogic.newer("0.1.0-alpha.12", listOf(r))!!
+        assertTrue(u.apkUrl.endsWith(".apk"))
+        assertTrue(u.shaUrl.endsWith(".apk.sha256"))
+        // Eine Prüfsumme mit anderem Namen gehört nicht zu dieser APK.
+        assertEquals("", UpdateLogic.newer("0.1.0-alpha.8", listOf(rel("v0.1.0-alpha.9")))!!.shaUrl)
+    }
+
+    @Test fun parsesSha256Files() {
+        val hex = "a".repeat(32) + "0123456789abcdef".repeat(2)
+        assertEquals(hex, UpdateLogic.parseSha256("$hex  pwdr-0.1.0-alpha.13.apk\n"))
+        assertEquals(hex, UpdateLogic.parseSha256(hex.uppercase()))
+        assertNull(UpdateLogic.parseSha256(""))
+        assertNull(UpdateLogic.parseSha256("abc  datei.apk"))
+        assertNull(UpdateLogic.parseSha256("z".repeat(64)))
+    }
+
+    @Test fun apkFileNamesRoundTrip() {
+        val name = UpdateLogic.apkFileName("0.1.0-alpha.13")
+        assertEquals("pwdr-0.1.0-alpha.13.apk", name)
+        assertEquals(0, UpdateLogic.versionOfFile(name)!!.compareTo(v("0.1.0-alpha.13")))
+        assertEquals("pwdr-.._x.apk", UpdateLogic.apkFileName("../x"))
+        assertNull(UpdateLogic.versionOfFile("pwdr-0.1.0-alpha.13.apk.part"))
+        assertNull(UpdateLogic.versionOfFile("andere.apk"))
+    }
+
+    @Test fun buttonFollowsInstallState() {
+        val info = UpdateInfo("0.1.0-alpha.13", "v0.1.0-alpha.13", "https://github.com/p", "https://github.com/a.apk")
+        assertEquals("Herunterladen und installieren", UpdateTexts.ui(info, InstallState.Idle).button)
+        val loading = UpdateTexts.ui(info, InstallState.Downloading("0.1.0-alpha.13", 42))
+        assertEquals("Lädt … 42 %", loading.button)
+        assertFalse(loading.enabled)
+        assertEquals(0.42f, loading.progress!!, 0.001f)
+        assertEquals("Lädt …", UpdateTexts.ui(info, InstallState.Downloading("0.1.0-alpha.13", null)).button)
+        assertEquals("Installieren", UpdateTexts.ui(info, InstallState.Ready("0.1.0-alpha.13")).button)
+        assertEquals("Installation erlauben", UpdateTexts.ui(info, InstallState.NeedsPermission("0.1.0-alpha.13")).button)
+        val failed = UpdateTexts.ui(info, InstallState.Failed("0.1.0-alpha.13", "Prüfsumme stimmt nicht"))
+        assertTrue(failed.isError)
+        assertEquals("Prüfsumme stimmt nicht", failed.hint)
+        // Stand einer anderen Version zählt nicht.
+        assertEquals("Herunterladen und installieren", UpdateTexts.ui(info, InstallState.Ready("0.1.0-alpha.12")).button)
+        // Ohne APK nur die Release-Seite.
+        assertEquals("Zur Seite", UpdateTexts.ui(info.copy(apkUrl = ""), InstallState.Idle).button)
+    }
+
     @Test fun checkIsDueOncePerDay() {
         val day = 24 * 3_600_000L
         assertTrue(UpdateLogic.isDue(0, 1000))

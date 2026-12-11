@@ -31,6 +31,11 @@ object UpdateChecker {
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
     private var latest: UpdateInfo? = null
+
+    private val _newest = MutableStateFlow<UpdateInfo?>(null)
+
+    /** Neuere Version aus der letzten Prüfung, auch wenn sie weggeklickt wurde (für den Freunde-Tab). */
+    val newest: StateFlow<UpdateInfo?> = _newest.asStateFlow()
     private var prefs: UpdatePrefs? = null
     private var installed: String? = null
 
@@ -43,6 +48,7 @@ object UpdateChecker {
             null
         }
         _enabled.value = prefs?.enabled ?: true
+        UpdateInstaller.init(app, installed)
         publish()
     }
 
@@ -92,6 +98,7 @@ object UpdateChecker {
 
     private fun publish() {
         val l = latest
+        _newest.value = l
         _available.value = if (l != null && (prefs?.enabled != false) && prefs?.dismissedTag != l.tag) l else null
     }
 }
