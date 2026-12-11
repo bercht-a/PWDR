@@ -11,22 +11,52 @@ object SpeechText {
 
     fun kmh(speedMs: Double): Int = Math.round(speedMs * 3.6).toInt()
 
-    fun speed(kmh: Int) = "$kmh Kilometer pro Stunde."
-
-    fun record(kmh: Int) = "Neuer Rekord: $kmh Kilometer pro Stunde."
-
-    fun onDemand(currentKmh: Int, maxKmh: Int) = "Aktuell $currentKmh, Höchstwert $maxKmh."
-
-    fun runEnd(distanceM: Double, vertDownM: Double, maxKmh: Int) =
-        "Abfahrt beendet. ${distance(distanceM)}, ${Math.round(vertDownM)} Höhenmeter, Höchstwert $maxKmh."
-
-    fun daySummary(runs: Int, vertDownM: Double, maxKmh: Int): String {
-        val runText = if (runs == 1) "Eine Abfahrt" else "$runs Abfahrten"
-        return "$runText, ${Math.round(vertDownM)} Höhenmeter, Höchstwert $maxKmh."
+    fun speed(kmh: Int, detail: Detail = Detail.NORMAL) = when (detail) {
+        Detail.SHORT -> "$kmh."
+        Detail.NORMAL -> "$kmh Kilometer pro Stunde."
+        Detail.LONG -> "Du fährst $kmh Kilometer pro Stunde."
     }
 
-    /** "Marco ist 150 Meter entfernt." Bei der engsten Stufe mit "Achtung, " davor. */
-    fun friendNear(name: String, distanceM: Double, safety: Boolean): String {
+    fun record(kmh: Int, detail: Detail = Detail.NORMAL) = when (detail) {
+        Detail.SHORT -> "Rekord, $kmh."
+        Detail.NORMAL -> "Neuer Rekord: $kmh Kilometer pro Stunde."
+        Detail.LONG -> "Neuer Tagesrekord: $kmh Kilometer pro Stunde."
+    }
+
+    fun onDemand(currentKmh: Int, maxKmh: Int, detail: Detail = Detail.NORMAL) = when (detail) {
+        Detail.SHORT -> "$currentKmh, Spitze $maxKmh."
+        Detail.NORMAL -> "Aktuell $currentKmh, Höchstwert $maxKmh."
+        Detail.LONG -> "Aktuell $currentKmh Kilometer pro Stunde, Höchstwert heute $maxKmh Kilometer pro Stunde."
+    }
+
+    /** [runNumber]: wievielte Abfahrt des Tages, nur für die ausführliche Ansage (null = weglassen). */
+    fun runEnd(distanceM: Double, vertDownM: Double, maxKmh: Int, detail: Detail = Detail.NORMAL, runNumber: Int? = null) =
+        when (detail) {
+            Detail.SHORT -> "${Math.round(vertDownM)} Höhenmeter, Spitze $maxKmh."
+            Detail.NORMAL -> "Abfahrt beendet. ${distance(distanceM)}, ${Math.round(vertDownM)} Höhenmeter, Höchstwert $maxKmh."
+            Detail.LONG -> {
+                val head = if (runNumber != null && runNumber > 0) "Abfahrt Nummer $runNumber beendet." else "Abfahrt beendet."
+                "$head ${distance(distanceM)}, ${Math.round(vertDownM)} Höhenmeter, Höchstwert $maxKmh Kilometer pro Stunde."
+            }
+        }
+
+    fun daySummary(runs: Int, vertDownM: Double, maxKmh: Int, detail: Detail = Detail.NORMAL): String {
+        val runText = if (runs == 1) "Eine Abfahrt" else "$runs Abfahrten"
+        val vert = "${Math.round(vertDownM)} Höhenmeter"
+        return when (detail) {
+            Detail.SHORT -> "$runText, $vert."
+            Detail.NORMAL -> "$runText, $vert, Höchstwert $maxKmh."
+            Detail.LONG -> "Heute bisher: ${if (runs == 1) "eine Abfahrt" else "$runs Abfahrten"}, $vert, " +
+                "Höchstwert $maxKmh Kilometer pro Stunde."
+        }
+    }
+
+    /**
+     * "Marco ist 150 Meter entfernt." Bei der engsten Stufe mit "Achtung, " davor. Kurz: "Marco, 150 Meter." Eine
+     * Warnung wird nie gekürzt.
+     */
+    fun friendNear(name: String, distanceM: Double, safety: Boolean, detail: Detail = Detail.NORMAL): String {
+        if (detail == Detail.SHORT && !safety) return "$name, ${distance(distanceM)}."
         val text = "$name ist ${distance(distanceM)} entfernt."
         return if (safety) "Achtung, $text" else text
     }

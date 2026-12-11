@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.pwdr.R
 import app.pwdr.voice.Announcement
+import app.pwdr.voice.Detail
 import app.pwdr.voice.Kind
 import app.pwdr.voice.Priority
 import app.pwdr.voice.SpeechText
@@ -48,10 +52,12 @@ fun VoiceSettingsDialog(onDismiss: () -> Unit) {
         store.save(s)
     }
 
-    // Eigene Stimme nur für die Test-Taste, solange der Dialog offen ist.
-    val tester = remember { VoiceOutput(context) { VoiceSettings() } }
+    // Eigene Stimme nur für die Test-Taste, solange der Dialog offen ist. Sie spricht mit der gerade gewählten
+    // Stimme, Tempo und Tonhöhe, damit man die Wahl sofort hört.
+    val tester = remember { VoiceOutput(context) { settings } }
     DisposableEffect(Unit) { onDispose { tester.shutdown() } }
     val germanAvailable by VoiceOutput.germanVoiceAvailable.collectAsState()
+    val voices by VoiceOutput.voices.collectAsState()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -66,41 +72,45 @@ fun VoiceSettingsDialog(onDismiss: () -> Unit) {
                 SwitchRow(stringResource(R.string.voice_headphones_only), settings.headphonesOnly) {
                     update(settings.copy(headphonesOnly = it))
                 }
-                Text(
-                    stringResource(R.string.voice_speed_interval),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    VoiceSettings.INTERVALS_SEC.forEach { sec ->
-                        val on = settings.speedIntervalSec == sec
+                // Stimme und Sprechweise
+                Label(stringResource(R.string.voice_voice))
+                Column {
+                    VoiceChoice(stringResource(R.string.voice_voice_default), settings.voiceName == null) {
+                        update(settings.copy(voiceName = null))
+                    }
+                    voices.forEach { v ->
+                        VoiceChoice(v.label, settings.voiceName == v.name) { update(settings.copy(voiceName = v.name)) }
+                    }
+                    // Gewählte Stimme ist nicht mehr installiert: Die Standardstimme spricht.
+                    if (settings.voiceName != null && voices.isNotEmpty() && voices.none { it.name == settings.voiceName }) {
                         Text(
-                            text = if (sec == 0) stringResource(R.string.voice_off) else "$sec s",
-                            modifier = Modifier
-                                .background(
-                                    if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    RoundedCornerShape(10.dp),
-                                )
-                                .clickable { update(settings.copy(speedIntervalSec = sec)) }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
-                            softWrap = false,
+                            stringResource(R.string.voice_voice_missing),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                 }
-                SwitchRow(stringResource(R.string.voice_record), settings.recordEnabled) { update(settings.copy(recordEnabled = it)) }
-                SwitchRow(stringResource(R.string.voice_run_end), settings.runEndEnabled) { update(settings.copy(runEndEnabled = it)) }
-                SwitchRow(stringResource(R.string.voice_friends), settings.friendsEnabled) { update(settings.copy(friendsEnabled = it)) }
-                SwitchRow(stringResource(R.string.voice_button_enabled), settings.buttonEnabled) {
-                    update(settings.copy(buttonEnabled = it))
+                Label(stringResource(R.string.voice_rate))
+                Chips(VoiceSettings.RATES.map { it.second }, VoiceSettings.RATES.indexOfFirst { VoiceSettings.same(it.first, settings.rate) }) {
+                    update(settings.copy(rate = VoiceSettings.RATES[it].first))
                 }
+                Label(stringResource(R.string.voice_pitch))
+                Chips(VoiceSettings.PITCHES.map { it.second }, VoiceSettings.PITCHES.indexOfFirst { VoiceSettings.same(it.first, settings.pitch) }) {
+                    update(settings.copy(pitch = VoiceSettings.PITCHES[it].first))
+                }
+                Label(stringResource(R.string.voice_detail))
+                Chips(Detail.entries.map { it.label }, settings.detail.ordinal) { update(settings.copy(detail = Detail.entries[it])) }
+                Text(
+                    "„${SpeechText.runEnd(2_130.0, 412.0, 68, settings.detail, 3)}“",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 TextButton(
                     onClick = {
+                        val detail = settings.detail
                         tester.offer(
                             Announcement(Kind.TEST, Priority.HIGH, 5_000) {
-                                "Hier ist Powder. ${SpeechText.speed(54)}"
+                                "Hier ist Powder. ${SpeechText.runEnd(2_130.0, 412.0, 68, detail, 3)}"
                             },
                             force = true,
                         )
@@ -113,6 +123,19 @@ fun VoiceSettingsDialog(onDismiss: () -> Unit) {
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+
+                // Was angesagt wird
+                Label(stringResource(R.string.voice_speed_interval))
+                Chips(
+                    VoiceSettings.INTERVALS_SEC.map { if (it == 0) stringResource(R.string.voice_off) else "$it s" },
+                    VoiceSettings.INTERVALS_SEC.indexOf(settings.speedIntervalSec),
+                ) { update(settings.copy(speedIntervalSec = VoiceSettings.INTERVALS_SEC[it])) }
+                SwitchRow(stringResource(R.string.voice_record), settings.recordEnabled) { update(settings.copy(recordEnabled = it)) }
+                SwitchRow(stringResource(R.string.voice_run_end), settings.runEndEnabled) { update(settings.copy(runEndEnabled = it)) }
+                SwitchRow(stringResource(R.string.voice_friends), settings.friendsEnabled) { update(settings.copy(friendsEnabled = it)) }
+                SwitchRow(stringResource(R.string.voice_button_enabled), settings.buttonEnabled) {
+                    update(settings.copy(buttonEnabled = it))
+                }
                 Text(
                     stringResource(R.string.voice_button_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -121,6 +144,47 @@ fun VoiceSettingsDialog(onDismiss: () -> Unit) {
             }
         },
     )
+}
+
+@Composable
+private fun Label(text: String) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Auswahl aus wenigen Stufen. [selected] -1 = keine passt (z. B. alter Wert), dann ist nichts markiert. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Chips(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        labels.forEachIndexed { i, label ->
+            val on = i == selected
+            Text(
+                text = label,
+                modifier = Modifier
+                    .background(
+                        if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                        RoundedCornerShape(10.dp),
+                    )
+                    .clickable { onSelect(i) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VoiceChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 @Composable

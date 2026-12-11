@@ -36,6 +36,9 @@ class VoiceOutput(
     private var current: Announcement? = null
     private var focusRequest: AudioFocusRequest? = null
 
+    /** Zuletzt eingestellte Stimme. Start: Standardstimme (null), die setLanguage beim Start wählt. */
+    private var appliedVoice: String? = null
+
     private val attrs = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -61,6 +64,7 @@ class VoiceOutput(
                 val result = engine.setLanguage(Locale.GERMAN)
                 _germanVoiceAvailable.value =
                     result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
+                _voices.value = germanVoices(engine)
                 engine.setAudioAttributes(attrs)
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) = Unit
@@ -119,10 +123,30 @@ class VoiceOutput(
             return
         }
         current = next
+        applyVoice(s)
         val text = next.text()
         Log.d(TAG, "spricht (${next.kind}): $text")
         val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pwdr-${next.offeredAtMs}")
         if (result != TextToSpeech.SUCCESS) finished()
+    }
+
+    /** Stimme nur wechseln, wenn sie sich geändert hat (setVoice kann dauern). Tempo und Tonhöhe sind billig. */
+    private fun applyVoice(s: VoiceSettings) {
+        val engine = tts ?: return
+        if (s.voiceName != appliedVoice) {
+            val chosen = s.voiceName?.let { name ->
+                try {
+                    engine.voices?.firstOrNull { it.name == name }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            // Gewählte Stimme fehlt (deinstalliert): zurück zur deutschen Standardstimme.
+            if (chosen == null || engine.setVoice(chosen) != TextToSpeech.SUCCESS) engine.setLanguage(Locale.GERMAN)
+            appliedVoice = s.voiceName
+        }
+        engine.setSpeechRate(s.rate.coerceIn(0.5f, 2.0f))
+        engine.setPitch(s.pitch.coerceIn(0.5f, 2.0f))
     }
 
     private fun finished() {
@@ -166,6 +190,29 @@ class VoiceOutput(
             AudioDeviceInfo.TYPE_BLE_HEADSET,
             AudioDeviceInfo.TYPE_HEARING_AID,
         )
+
+        private val _voices = MutableStateFlow<List<VoiceOption>>(emptyList())
+
+        /** Installierte deutsche Stimmen, gefüllt, sobald eine Sprachausgabe bereit ist. */
+        val voices: StateFlow<List<VoiceOption>> = _voices.asStateFlow()
+
+        private fun germanVoices(engine: TextToSpeech): List<VoiceOption> = try {
+            VoiceOptions.build(
+                engine.voices.orEmpty()
+                    .filter { it.locale.language == "de" }
+                    .map {
+                        RawVoice(
+                            name = it.name,
+                            country = it.locale.country,
+                            network = it.isNetworkConnectionRequired,
+                            installed = TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty(),
+                        )
+                    },
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Stimmen nicht lesbar: $e")
+            emptyList()
+        }
 
         private val _germanVoiceAvailable = MutableStateFlow<Boolean?>(null)
 

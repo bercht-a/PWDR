@@ -47,7 +47,7 @@ class VoiceController(context: Context) {
     /** Beginn der Aufzeichnung, sobald die Werte früherer Aufzeichnungen des Tages bekannt sind. */
     fun begin(dayBase: DayBase) {
         base = dayBase
-        planner = AnnouncementPlanner(dayBase.maxSpeedMs)
+        planner = AnnouncementPlanner(dayBase.maxSpeedMs, dayBase.runs)
         if (store.load().buttonEnabled) {
             startMediaSession()
             startSilentStream()
@@ -70,7 +70,7 @@ class VoiceController(context: Context) {
         val nearby = ProximityAnnouncer.nearbyFrom(Social.people.value.filter { it.announce }.map { it.friend }, Social.live.value)
         for (e in proximity.onUpdate(OwnPosition(lat, lon, alt, activity), nearby, s.mutedFriendIds, nowMs)) {
             val text = if (e.names.size == 1 && e.distanceM != null) {
-                SpeechText.friendNear(e.names[0], e.distanceM, e.safety)
+                SpeechText.friendNear(e.names[0], e.distanceM, e.safety, s.detail)
             } else {
                 SpeechText.friendsNear(e.names, e.safety)
             }
@@ -85,20 +85,23 @@ class VoiceController(context: Context) {
     }
 
     fun speakSpeedNow() {
+        val detail = store.load().detail
         output.offer(
             Announcement(Kind.ON_DEMAND, Priority.HIGH, 5_000) {
-                SpeechText.onDemand(SpeechText.kmh(latest.speedMs), SpeechText.kmh(maxOf(latest.maxSpeedMs, base.maxSpeedMs)))
+                SpeechText.onDemand(SpeechText.kmh(latest.speedMs), SpeechText.kmh(maxOf(latest.maxSpeedMs, base.maxSpeedMs)), detail)
             },
         )
     }
 
     fun speakDaySummary() {
+        val detail = store.load().detail
         output.offer(
             Announcement(Kind.DAY_SUMMARY, Priority.HIGH, 5_000) {
                 SpeechText.daySummary(
                     base.runs + latest.runCount,
                     base.vertDownM + latest.totalVertDownM,
                     SpeechText.kmh(maxOf(latest.maxSpeedMs, base.maxSpeedMs)),
+                    detail,
                 )
             },
         )

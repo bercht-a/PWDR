@@ -48,7 +48,13 @@
     <string name="voice_record">Neuer Höchstwert</string>
     <string name="voice_run_end">Ende der Abfahrt</string>
     <string name="voice_friends">Freunde in der Nähe</string>
-    <string name="voice_test">Test</string>
+    <string name="voice_test">Probe hören</string>
+    <string name="voice_voice">Stimme</string>
+    <string name="voice_voice_default">Standardstimme</string>
+    <string name="voice_voice_missing">Die gewählte Stimme ist nicht mehr installiert. Es spricht die Standardstimme.</string>
+    <string name="voice_rate">Tempo</string>
+    <string name="voice_pitch">Tonhöhe</string>
+    <string name="voice_detail">Ausführlichkeit</string>
     <string name="voice_no_german">Keine deutsche Stimme installiert. In den Android-Einstellungen unter Sprachausgabe eine deutsche Stimme laden.</string>
     <string name="voice_button_enabled">Kopfhörer-Taste nutzen</string>
     <string name="voice_button_hint">Kopfhörer-Taste: einmal drücken sagt die Geschwindigkeit an, zweimal die Tageszusammenfassung. Dafür läuft während der Aufzeichnung ein stiller Audio-Strom, das kostet etwas Akku.</string>

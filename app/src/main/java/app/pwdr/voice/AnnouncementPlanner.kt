@@ -11,7 +11,7 @@ import kotlin.math.abs
  * [dayMaxMs] ist der Höchstwert früherer Aufzeichnungen desselben Tages (0 = keiner). Ohne Vergleichswert
  * gibt es keinen "neuen Rekord".
  */
-class AnnouncementPlanner(dayMaxMs: Double = 0.0) {
+class AnnouncementPlanner(dayMaxMs: Double = 0.0, private val dayRunsBefore: Int = 0) {
 
     private var previousDayMax = dayMaxMs
     private var latestSpeedMs = 0.0
@@ -33,6 +33,7 @@ class AnnouncementPlanner(dayMaxMs: Double = 0.0) {
         latestSpeedMs = state.speedMs
         latestMaxMs = state.maxSpeedMs
         val out = ArrayList<Announcement>()
+        val detail = settings.detail
 
         if (state.activity == Activity.DOWNHILL) {
             if (prevActivity != Activity.DOWNHILL) {
@@ -58,7 +59,7 @@ class AnnouncementPlanner(dayMaxMs: Double = 0.0) {
                     lastAnnouncedKmh = now
                     out.add(
                         Announcement(Kind.SPEED, Priority.LOW, SPEED_MAX_AGE_MS) {
-                            SpeechText.speed(SpeechText.kmh(latestSpeedMs))
+                            SpeechText.speed(SpeechText.kmh(latestSpeedMs), detail)
                         },
                     )
                 }
@@ -70,7 +71,7 @@ class AnnouncementPlanner(dayMaxMs: Double = 0.0) {
                 recordAnnouncedThisRun = true
                 out.add(
                     Announcement(Kind.RECORD, Priority.MEDIUM, RECORD_MAX_AGE_MS) {
-                        SpeechText.record(SpeechText.kmh(latestMaxMs))
+                        SpeechText.record(SpeechText.kmh(latestMaxMs), detail)
                     },
                 )
             }
@@ -83,9 +84,10 @@ class AnnouncementPlanner(dayMaxMs: Double = 0.0) {
             val peak = SpeechText.kmh(runPeakSpeedMs)
             previousDayMax = maxOf(previousDayMax, state.maxSpeedMs)
             if (settings.runEndEnabled) {
+                val number = dayRunsBefore + state.runCount
                 out.add(
                     Announcement(Kind.RUN_END, Priority.LOW, RUN_END_MAX_AGE_MS) {
-                        SpeechText.runEnd(dist, vert, peak)
+                        SpeechText.runEnd(dist, vert, peak, detail, number)
                     },
                 )
             }

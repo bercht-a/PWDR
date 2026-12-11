@@ -23,6 +23,65 @@ class VoiceLogicTest {
     }
 
     @Test
+    fun shortAndLongTexts() {
+        val s = Detail.SHORT
+        val l = Detail.LONG
+        assertEquals("54.", SpeechText.speed(54, s))
+        assertEquals("Du fährst 54 Kilometer pro Stunde.", SpeechText.speed(54, l))
+        assertEquals("Rekord, 71.", SpeechText.record(71, s))
+        assertEquals("Neuer Tagesrekord: 71 Kilometer pro Stunde.", SpeechText.record(71, l))
+        assertEquals("54, Spitze 71.", SpeechText.onDemand(54, 71, s))
+        assertEquals("Aktuell 54 Kilometer pro Stunde, Höchstwert heute 71 Kilometer pro Stunde.", SpeechText.onDemand(54, 71, l))
+        assertEquals("412 Höhenmeter, Spitze 68.", SpeechText.runEnd(2_130.0, 412.0, 68, s, 3))
+        assertEquals(
+            "Abfahrt Nummer 3 beendet. 2,1 Kilometer, 412 Höhenmeter, Höchstwert 68 Kilometer pro Stunde.",
+            SpeechText.runEnd(2_130.0, 412.0, 68, l, 3),
+        )
+        assertEquals(
+            "Abfahrt beendet. 2,1 Kilometer, 412 Höhenmeter, Höchstwert 68 Kilometer pro Stunde.",
+            SpeechText.runEnd(2_130.0, 412.0, 68, l, null),
+        )
+        assertEquals("Eine Abfahrt, 300 Höhenmeter.", SpeechText.daySummary(1, 300.0, 50, s))
+        assertEquals("Heute bisher: 12 Abfahrten, 4500 Höhenmeter, Höchstwert 77 Kilometer pro Stunde.", SpeechText.daySummary(12, 4500.0, 77, l))
+        assertEquals("Heute bisher: eine Abfahrt, 300 Höhenmeter, Höchstwert 50 Kilometer pro Stunde.", SpeechText.daySummary(1, 300.0, 50, l))
+        assertEquals("Marco, 150 Meter.", SpeechText.friendNear("Marco", 148.0, false, s))
+        assertEquals("Achtung, Marco ist 50 Meter entfernt.", SpeechText.friendNear("Marco", 48.0, true, s))
+    }
+
+    @Test
+    fun runEndCountsEarlierRunsOfTheDay() {
+        val a = drive(twoRuns(), VoiceSettings(recordEnabled = false, detail = Detail.LONG), dayRunsBefore = 4)
+        val texts = a.filter { it.kind == Kind.RUN_END }.map { it.text() }
+        assertEquals(2, texts.size)
+        assertTrue(texts[0], texts[0].startsWith("Abfahrt Nummer 5 beendet."))
+        assertTrue(texts[1], texts[1].startsWith("Abfahrt Nummer 6 beendet."))
+    }
+
+    @Test
+    fun voiceListPutsOfflineGermanFirstAndHidesMissing() {
+        val list = VoiceOptions.build(
+            listOf(
+                RawVoice("de-de-x-nfh-network", "DE", network = true),
+                RawVoice("de-ch-x-abc-local", "CH", network = false),
+                RawVoice("de-de-x-deb-local", "DE", network = false),
+                RawVoice("de-de-x-dea-local", "DE", network = false, installed = false),
+                RawVoice("de-de-x-deb-local", "DE", network = false),
+            ),
+        )
+        assertEquals(listOf("de-de-x-deb-local", "de-ch-x-abc-local", "de-de-x-nfh-network"), list.map { it.name })
+        assertEquals(listOf("Stimme 1 (Deutschland)", "Stimme 2 (Schweiz)", "Stimme 3 (Deutschland) · braucht Internet"), list.map { it.label })
+    }
+
+    @Test
+    fun settingHelpers() {
+        assertEquals(Detail.NORMAL, Detail.parse(null))
+        assertEquals(Detail.NORMAL, Detail.parse("quatsch"))
+        assertEquals(Detail.SHORT, Detail.parse("SHORT"))
+        assertTrue(VoiceSettings.same(1.25f, 1.2500001f))
+        assertTrue(!VoiceSettings.same(1.0f, 1.25f))
+    }
+
+    @Test
     fun distanceRounding() {
         assertEquals("130 Meter", SpeechText.distance(133.0))
         assertEquals("450 Meter", SpeechText.distance(437.0))
@@ -97,9 +156,9 @@ class VoiceLogicTest {
 
     private data class Run(val announcements: List<Announcement>)
 
-    private fun drive(sim: TrackSimulator, settings: VoiceSettings, dayMaxMs: Double = 0.0): List<Announcement> {
+    private fun drive(sim: TrackSimulator, settings: VoiceSettings, dayMaxMs: Double = 0.0, dayRunsBefore: Int = 0): List<Announcement> {
         val recorder = LiveRecorder()
-        val planner = AnnouncementPlanner(dayMaxMs)
+        val planner = AnnouncementPlanner(dayMaxMs, dayRunsBefore)
         val out = ArrayList<Announcement>()
         for (s in sim.samples) out.addAll(planner.onState(recorder.onSample(s), s.timeMs, settings))
         return out
