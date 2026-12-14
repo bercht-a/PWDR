@@ -48,6 +48,8 @@
     <string name="voice_record">Neuer Höchstwert</string>
     <string name="voice_run_end">Ende der Abfahrt</string>
     <string name="voice_friends">Freunde in der Nähe</string>
+    <string name="voice_reports">Neue Meldungen (wer, wo, was)</string>
+    <string name="reports_channel_name">Neue Meldungen</string>
     <string name="voice_test">Probe hören</string>
     <string name="voice_voice">Stimme</string>
     <string name="voice_voice_default">Standardstimme</string>

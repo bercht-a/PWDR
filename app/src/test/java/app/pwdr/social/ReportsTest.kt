@@ -54,6 +54,12 @@ class ReportsTest {
         assertEquals(6, ReportType.SNOW.ttlHours)
         assertEquals(4, ReportType.PISTE.ttlHours)
         assertEquals(6, ReportType.APRES.ttlHours)
+        assertEquals(2, ReportType.LUNCH.ttlHours)
+    }
+
+    @Test fun lunchAndApresHaveIcons() {
+        assertEquals(ReportType.LUNCH, ReportType.of("lunch"))
+        assertEquals(setOf(ReportType.LUNCH, ReportType.APRES), ReportType.entries.filter { it.icon }.toSet())
     }
 
     @Test fun apresGeoJsonCarriesType() {

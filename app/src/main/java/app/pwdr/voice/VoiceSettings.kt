@@ -19,6 +19,8 @@ data class VoiceSettings(
     val buttonEnabled: Boolean = true,
     /** Ansage, wenn sich ein Freund nähert. */
     val friendsEnabled: Boolean = true,
+    /** Neue Meldungen anderer in der Nähe ansagen (wer, wo, was). */
+    val reportsEnabled: Boolean = true,
     /** Freunde, die nie angesagt werden. */
     val mutedFriendIds: Set<String> = emptySet(),
     /** Name der gewählten Android-Stimme, null = Standardstimme für Deutsch. */
@@ -100,6 +102,7 @@ class VoiceSettingsStore(context: Context) {
                 runEndEnabled = prefs.getBoolean("voice_run_end", d.runEndEnabled),
                 buttonEnabled = prefs.getBoolean("voice_button", d.buttonEnabled),
                 friendsEnabled = prefs.getBoolean("voice_friends", d.friendsEnabled),
+                reportsEnabled = prefs.getBoolean("voice_reports", d.reportsEnabled),
                 mutedFriendIds = prefs.getStringSet("voice_muted_friends", emptySet())?.toSet() ?: emptySet(),
                 voiceName = prefs.getString("voice_name", null),
                 rate = prefs.getFloat("voice_rate", d.rate),
@@ -122,6 +125,7 @@ class VoiceSettingsStore(context: Context) {
                 .putBoolean("voice_run_end", s.runEndEnabled)
                 .putBoolean("voice_button", s.buttonEnabled)
                 .putBoolean("voice_friends", s.friendsEnabled)
+                .putBoolean("voice_reports", s.reportsEnabled)
                 .putStringSet("voice_muted_friends", s.mutedFriendIds)
                 .putString("voice_name", s.voiceName)
                 .putFloat("voice_rate", s.rate)

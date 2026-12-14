@@ -4,13 +4,17 @@ import java.util.Locale
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** Art einer Community-Meldung (PLAN.md 5c). Ablaufzeit und Farbe müssen zu `post_report` in 0004_reports.sql passen. */
-enum class ReportType(val key: String, val label: String, val color: String, val ttlHours: Int) {
+/**
+ * Art einer Community-Meldung (PLAN.md 5c). Die Ablaufzeit muss zu `post_report` passen (zuletzt 0008).
+ * [icon] = eigenes Kartensymbol statt Punkt.
+ */
+enum class ReportType(val key: String, val label: String, val color: String, val ttlHours: Int, val icon: Boolean = false) {
     QUEUE("queue", "Hier ist viel los", "#FFB703", 2),
     PISTE("piste", "Pistenzustand", "#4CC9F0", 4),
     SNOW("snow", "Neuschnee", "#FFFFFF", 6),
     WARNING("warning", "Warnung", "#FF5A5F", 4),
-    APRES("apres", "Après-Ski", "#8D6A4F", 6),
+    LUNCH("lunch", "Mittagessen", "#E09A3E", 2, icon = true),
+    APRES("apres", "Après-Ski", "#F4A300", 6, icon = true),
     OTHER("other", "Sonstiges", "#B8C4CE", 2),
     ;
 
@@ -19,7 +23,7 @@ enum class ReportType(val key: String, val label: String, val color: String, val
     }
 }
 
-/** Zeile aus der Funktion list_reports(). Der Verfasser ist nie dabei. */
+/** Zeile aus der Funktion list_reports(). Name und Farbe des Melders seit 0008, ohne Profil null. */
 @Serializable
 data class ReportRow(
     val id: String,
@@ -33,6 +37,8 @@ data class ReportRow(
     @SerialName("down_votes") val downVotes: Int = 0,
     @SerialName("my_vote") val myVote: Int = 0,
     val mine: Boolean = false,
+    @SerialName("author_name") val authorName: String? = null,
+    @SerialName("author_color") val authorColor: String? = null,
 )
 
 object ReportsOnMap {

@@ -84,6 +84,14 @@ class VoiceController(context: Context) {
         }
     }
 
+    /** Neue Meldung eines anderen in der Nähe (wer, wo, was), wenn eingeschaltet. */
+    fun onReportNews(item: app.pwdr.social.ReportNewsItem) {
+        val s = store.load()
+        if (!s.reportsEnabled) return
+        val text = app.pwdr.social.ReportNews.speech(item, s.detail)
+        output.offer(Announcement(Kind.REPORT, Priority.MEDIUM, REPORT_MAX_AGE_MS) { text })
+    }
+
     fun speakSpeedNow() {
         val detail = store.load().detail
         output.offer(
@@ -215,6 +223,9 @@ class VoiceController(context: Context) {
     companion object {
         private const val DOUBLE_PRESS_MS = 400L
         private const val FRIEND_MAX_AGE_MS = 10_000L
+
+        /** Eine Meldung bleibt länger aktuell als eine Annäherung. */
+        private const val REPORT_MAX_AGE_MS = 120_000L
         private const val SILENT_RATE_HZ = 8_000
         val BUTTON_KEYS = setOf(
             KeyEvent.KEYCODE_HEADSETHOOK,

@@ -61,7 +61,8 @@ class TrackingService : Service() {
     private var shareSender: ShareSender? = null
     private var sessionId: Long = -1
     private var lastAlt = 0.0
-    private var lastFix: Sample? = null
+    @Volatile private var lastFix: Sample? = null
+    private var reportJob: kotlinx.coroutines.Job? = null
     private val buffer = mutableListOf<Sample>()
     private var recording = false
 
@@ -125,6 +126,7 @@ class TrackingService : Service() {
             launch { Social.startAutoShare() }
             val dayBase = loadDayBase()
             withContext(Dispatchers.Main) { voice?.begin(dayBase) }
+            reportJob = launch { watchReports() }
             val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L)
                 .setMinUpdateIntervalMillis(500L)
                 .setWaitForAccurateLocation(false)
@@ -218,6 +220,53 @@ class TrackingService : Service() {
         if (buffer.size >= FLUSH_EVERY) flush()
     }
 
+    /**
+     * Fragt während der Aufzeichnung regelmässig die Meldungen in der Nähe ab. Neue Meldungen anderer erscheinen als
+     * Benachrichtigung und werden angesagt, wenn das in der Sprachausgabe eingeschaltet ist.
+     */
+    private suspend fun watchReports() {
+        val news = app.pwdr.social.ReportNews()
+        kotlinx.coroutines.delay(REPORT_FIRST_DELAY_MS)
+        while (recording) {
+            val fix = lastFix
+            if (fix != null) {
+                val rows = Social.fetchReports(fix.lat, fix.lon)
+                if (rows != null) {
+                    for (item in news.onList(rows, fix.lat, fix.lon, System.currentTimeMillis())) {
+                        notifyReport(item)
+                        withContext(Dispatchers.Main) { voice?.onReportNews(item) }
+                    }
+                }
+            }
+            kotlinx.coroutines.delay(REPORT_POLL_MS)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun notifyReport(item: app.pwdr.social.ReportNewsItem) {
+        val nm = androidx.core.app.NotificationManagerCompat.from(this)
+        if (!nm.areNotificationsEnabled()) return
+        val open = PendingIntent.getActivity(
+            this,
+            1,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(this, REPORTS_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(app.pwdr.social.ReportNews.title(item))
+            .setContentText(app.pwdr.social.ReportNews.body(item))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(app.pwdr.social.ReportNews.body(item)))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .build()
+        try {
+            nm.notify(REPORT_NOTIFICATION_BASE + (item.row.id.hashCode() and 0xFFFF), n)
+        } catch (_: SecurityException) {
+        }
+    }
+
     /** Werte früherer Aufzeichnungen des heutigen Tages (Ortszeit), für Rekord und Tageszusammenfassung. */
     private suspend fun loadDayBase(): DayBase = try {
         val startOfDay = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -241,6 +290,8 @@ class TrackingService : Service() {
             return
         }
         recording = false
+        reportJob?.cancel()
+        reportJob = null
         client.removeLocationUpdates(callback)
         stopBarometer()
         stopAccelerometer()
@@ -290,6 +341,13 @@ class TrackingService : Service() {
                 NotificationManager.IMPORTANCE_LOW,
             ),
         )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                REPORTS_CHANNEL_ID,
+                getString(R.string.reports_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ),
+        )
     }
 
     private fun buildNotification(): Notification {
@@ -315,6 +373,10 @@ class TrackingService : Service() {
         const val ACTION_BUTTON = "app.pwdr.action.BUTTON"
         private const val CHANNEL_ID = "tracking"
         private const val NOTIFICATION_ID = 1
+        private const val REPORTS_CHANNEL_ID = "reports"
+        private const val REPORT_NOTIFICATION_BASE = 10_000
+        private const val REPORT_FIRST_DELAY_MS = 20_000L
+        private const val REPORT_POLL_MS = 120_000L
         private const val FLUSH_EVERY = 10
         private const val MAX_RECORDING_MS = 12 * 60 * 60 * 1000L
 

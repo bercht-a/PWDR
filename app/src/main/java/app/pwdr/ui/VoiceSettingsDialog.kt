@@ -133,6 +133,7 @@ fun VoiceSettingsDialog(onDismiss: () -> Unit) {
                 SwitchRow(stringResource(R.string.voice_record), settings.recordEnabled) { update(settings.copy(recordEnabled = it)) }
                 SwitchRow(stringResource(R.string.voice_run_end), settings.runEndEnabled) { update(settings.copy(runEndEnabled = it)) }
                 SwitchRow(stringResource(R.string.voice_friends), settings.friendsEnabled) { update(settings.copy(friendsEnabled = it)) }
+                SwitchRow(stringResource(R.string.voice_reports), settings.reportsEnabled) { update(settings.copy(reportsEnabled = it)) }
                 SwitchRow(stringResource(R.string.voice_button_enabled), settings.buttonEnabled) {
                     update(settings.copy(buttonEnabled = it))
                 }

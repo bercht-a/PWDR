@@ -883,9 +883,17 @@ object Social {
 
     /** Lädt die Meldungen im Umkreis. Ohne Anmeldung oder Netz bleibt die letzte Liste stehen. */
     suspend fun loadReports(lat: Double, lon: Double) {
-        if (_authState.value != AuthState.SIGNED_IN || !_approval.value.approved) return
-        try {
-            _reports.value = client.postgrest.rpc(
+        fetchReports(lat, lon)?.let { _reports.value = it }
+    }
+
+    /**
+     * Meldungen im Umkreis, ohne die Liste der Karte zu ändern (für die Benachrichtigung während der Aufzeichnung).
+     * Null ohne Anmeldung, Freigabe oder Netz.
+     */
+    suspend fun fetchReports(lat: Double, lon: Double): List<ReportRow>? {
+        if (_authState.value != AuthState.SIGNED_IN || !_approval.value.approved) return null
+        return try {
+            client.postgrest.rpc(
                 "list_reports",
                 buildJsonObject {
                     put("p_lat", lat)
@@ -897,6 +905,7 @@ object Social {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Meldungen laden: $e")
+            null
         }
     }
 

@@ -57,6 +57,7 @@ object TrackGeoJson {
             chunk.clear()
             chunkLen = 0.0
             var prev: Sample? = null
+            var prevActivity = Activity.PAUSE
             for (s in session) {
                 if (s.accuracyM > maxAccuracyM) continue
                 while (idx > 0 && sorted[idx].startMs > s.timeMs) idx--
@@ -64,19 +65,32 @@ object TrackGeoJson {
                 val r = sorted.getOrNull(idx)
                 val activity = if (r != null && s.timeMs in r.startMs..r.endMs) r.activity else Activity.PAUSE
                 val p = prev
+                val pActivity = prevActivity
                 prev = s
-                val breaks = p == null || activity == Activity.PAUSE || s.timeMs - p.timeMs > MAX_GAP_MS
-                if (breaks || activity != chunkActivity) {
-                    // Linie unterbrechen: Rest ausgeben und neu beginnen (ohne Verbindung zum Vorgänger).
+                prevActivity = activity
+                if (p == null || activity == Activity.PAUSE || s.timeMs - p.timeMs > MAX_GAP_MS) {
+                    // Linie unterbrechen: Rest ausgeben, nach einer Lücke neu beginnen (ohne Verbindung zum Vorgänger).
                     flush()
                     chunk.clear()
                     chunkLen = 0.0
                     if (activity == Activity.PAUSE) continue
                     chunkActivity = activity
-                    // Beginn am vorigen Punkt, wenn derselbe Abschnitt weiterläuft (Aktivitätswechsel ohne Lücke).
-                    if (p != null && !(s.timeMs - p.timeMs > MAX_GAP_MS) && activity != Activity.PAUSE && breaks.not()) chunk.add(p)
-                    else chunk.add(s)
-                    if (chunk.size == 1 && chunk[0] === s) continue
+                    chunk.add(s)
+                    continue
+                }
+                if (activity != chunkActivity || chunk.isEmpty()) {
+                    // Neues Stück, auch nach einer Pause ohne Zeitlücke (dann ist das Stück leer).
+                    flush()
+                    chunk.clear()
+                    chunkLen = 0.0
+                    chunkActivity = activity
+                    // Beim direkten Wechsel (Lift auf Abfahrt) am vorigen Punkt beginnen, damit die Linie durchläuft.
+                    // Nach einer Pause dagegen beim aktuellen Punkt, die Pause wird nicht gezeichnet.
+                    if (pActivity == Activity.PAUSE) {
+                        chunk.add(s)
+                        continue
+                    }
+                    chunk.add(p)
                 }
                 val last = chunk.last()
                 chunkLen += haversineM(last.lat, last.lon, s.lat, s.lon)

@@ -2,7 +2,7 @@ package app.pwdr.voice
 
 enum class Priority { LOW, MEDIUM, HIGH }
 
-enum class Kind { SPEED, RECORD, RUN_END, ON_DEMAND, DAY_SUMMARY, FRIEND, SAFETY, TEST }
+enum class Kind { SPEED, RECORD, RUN_END, ON_DEMAND, DAY_SUMMARY, FRIEND, SAFETY, REPORT, TEST }
 
 /**
  * Eine Ansage. [text] wird erst beim Sprechen ausgewertet, damit bei Speed der aktuelle Wert zählt und nicht der

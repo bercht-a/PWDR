@@ -48,7 +48,7 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.FeatureCollection
 
 internal const val REPORTS_LAYER = "reports-dot"
-internal const val REPORTS_APRES_LAYER = "reports-apres"
+internal const val REPORTS_ICON_LAYER = "reports-icon"
 
 /** Meldungen als Punkte in der Farbe ihres Typs, mit dunklem Rand (Freunde haben einen weissen). */
 @Composable
@@ -70,12 +70,21 @@ internal fun ReportsLayerEffect(style: Style?) {
         }
         st.addSource(GeoJsonSource("reports", data))
         st.addImage(APRES_ICON, apresIcon())
-        // Après-Ski mit Kaffee-Symbol, alle anderen Typen als farbiger Punkt
+        st.addImage(LUNCH_ICON, lunchIcon())
+        // Après-Ski (Bier) und Mittagessen (Burger) mit eigenem Symbol, alle anderen Typen als farbiger Punkt
+        val iconTypes = ReportType.entries.filter { it.icon }.map { it.key }
+        val isIcon = Expression.`in`(Expression.get("type"), Expression.literal(iconTypes.toTypedArray()))
         st.addLayer(
-            SymbolLayer(REPORTS_APRES_LAYER, "reports")
-                .withFilter(Expression.eq(Expression.get("type"), Expression.literal("apres")))
+            SymbolLayer(REPORTS_ICON_LAYER, "reports")
+                .withFilter(isIcon)
                 .withProperties(
-                    PropertyFactory.iconImage(APRES_ICON),
+                    PropertyFactory.iconImage(
+                        Expression.match(
+                            Expression.get("type"),
+                            Expression.literal(APRES_ICON),
+                            Expression.stop("lunch", LUNCH_ICON),
+                        ),
+                    ),
                     PropertyFactory.iconSize(0.7f),
                     PropertyFactory.iconAllowOverlap(true),
                     PropertyFactory.iconIgnorePlacement(true),
@@ -83,7 +92,7 @@ internal fun ReportsLayerEffect(style: Style?) {
         )
         st.addLayer(
             CircleLayer(REPORTS_LAYER, "reports")
-                .withFilter(Expression.neq(Expression.get("type"), Expression.literal("apres")))
+                .withFilter(Expression.not(isIcon))
                 .withProperties(
                 PropertyFactory.circleColor(Expression.toColor(Expression.get("color"))),
                 PropertyFactory.circleRadius(9f),
@@ -98,7 +107,7 @@ internal fun ReportsLayerEffect(style: Style?) {
 internal fun reportIdAt(map: MapLibreMap, latLng: org.maplibre.android.geometry.LatLng): String? {
     val p = map.projection.toScreenLocation(latLng)
     val box = RectF(p.x - 28f, p.y - 28f, p.x + 28f, p.y + 28f)
-    return map.queryRenderedFeatures(box, REPORTS_LAYER, REPORTS_APRES_LAYER).firstOrNull()?.getStringProperty("id")
+    return map.queryRenderedFeatures(box, REPORTS_LAYER, REPORTS_ICON_LAYER).firstOrNull()?.getStringProperty("id")
 }
 
 /** Neue Meldung: Typ wählen, optional kurzer Text. Position ist der eigene Standort. */
@@ -127,7 +136,7 @@ internal fun ReportComposeDialog(lat: Double, lon: Double, onDone: (String?) -> 
                     value = text,
                     onValueChange = { text = it.take(ReportsOnMap.MAX_TEXT) },
                     label = { Text("Text (optional)") },
-                    supportingText = { Text("${text.length}/${ReportsOnMap.MAX_TEXT}. Sichtbar für alle PWDR-Nutzer in der Nähe, ohne Namen.") },
+                    supportingText = { Text("${text.length}/${ReportsOnMap.MAX_TEXT}. Sichtbar für alle PWDR-Nutzer in der Nähe, mit deinem Namen.") },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -180,6 +189,17 @@ internal fun ReportDetailDialog(report: ReportRow, lat: Double, lon: Double, onR
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 report.text?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                if (!report.mine) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        report.authorColor?.let {
+                            androidx.compose.foundation.layout.Box(Modifier.size(10.dp).background(parseColor(it), CircleShape))
+                        }
+                        Text(
+                            "Gemeldet von ${report.authorName ?: "unbekannt"}",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
                 val created = runCatching { parseInstantMs(report.createdAt) }.getOrNull()
                 val expires = runCatching { parseInstantMs(report.expiresAt) }.getOrNull()
                 Text(
