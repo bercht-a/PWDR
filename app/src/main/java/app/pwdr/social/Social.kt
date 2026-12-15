@@ -224,11 +224,19 @@ object Social {
         _linkSentTo.value = null
     }
 
-    fun saveProfile(name: String, color: String, spokenName: String?) = run("Profil konnte nicht gespeichert werden") {
+    fun saveProfile(name: String, color: String, spokenName: String?, avatar: String?) = run("Profil konnte nicht gespeichert werden") {
         val uid = client.auth.currentUserOrNull()?.id ?: return@run
-        val profile = Profile(uid, name.trim(), spokenName?.trim()?.ifEmpty { null }, color)
-        client.postgrest.from("profiles").upsert(profile)
-        _profile.value = profile
+        val profile = Profile(uid, name.trim(), spokenName?.trim()?.ifEmpty { null }, color, avatar)
+        try {
+            client.postgrest.from("profiles").upsert(profile)
+            _profile.value = profile
+        } catch (e: Exception) {
+            // Server ohne 0009_profile_avatar.sql kennt die Spalte nicht: Rest speichern, Figur bleibt beim Standard.
+            if (avatar == null || e.message?.contains("avatar") != true) throw e
+            client.postgrest.from("profiles").upsert(profile.copy(avatar = null))
+            _profile.value = profile.copy(avatar = null)
+            _message.value = "Profil gespeichert. Die Figur kann erst nach einem Update des Servers gespeichert werden."
+        }
     }
 
     fun signOut() = run("Abmelden fehlgeschlagen") {

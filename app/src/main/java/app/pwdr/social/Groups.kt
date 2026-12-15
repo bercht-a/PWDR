@@ -41,6 +41,7 @@ data class GroupMemberRow(
     @SerialName("joined_at") val joinedAt: String? = null,
     @SerialName("share_location") val shareLocation: Boolean = true,
     val visible: Boolean = false,
+    val avatar: String? = null,
 )
 
 /** Zeile aus list_group_invitations(): Einladung eines Freundes an mich. */
@@ -125,7 +126,7 @@ object VisiblePeople {
                     existing.copy(groupNames = existing.groupNames + g.name, announce = existing.announce || g.announce)
                 } else {
                     Person(
-                        Friend(m.memberId, m.displayName, m.spokenName, m.color, "accepted"),
+                        Friend(m.memberId, m.displayName, m.spokenName, m.color, "accepted", m.avatar),
                         isFriend = false,
                         groupNames = listOf(g.name),
                         announce = g.announce,

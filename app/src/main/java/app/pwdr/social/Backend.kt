@@ -46,6 +46,8 @@ data class Profile(
     @SerialName("display_name") val displayName: String,
     @SerialName("spoken_name") val spokenName: String? = null,
     val color: String = "#4CC9F0",
+    /** Schlüssel aus [Avatar], null = noch nicht gewählt (oder Server ohne 0009). */
+    val avatar: String? = null,
 )
 
 /** Zeile aus der Funktion list_friends(). */
@@ -57,6 +59,8 @@ data class Friend(
     val color: String = "#4CC9F0",
     /** accepted oder blocked (nur selbst Blockierte erscheinen). */
     val status: String,
+    /** Schlüssel aus [Avatar], null = Standardfigur. */
+    val avatar: String? = null,
 )
 
 /** Letzter bekannter Stand eines Freundes aus der Tabelle live_locations. */

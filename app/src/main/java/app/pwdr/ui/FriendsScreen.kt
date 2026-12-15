@@ -30,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -55,8 +54,6 @@ import app.pwdr.tracking.TrackingStore
 import app.pwdr.voice.VoiceSettingsStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private val COLORS = listOf("#4CC9F0", "#2EC4B6", "#FFD23F", "#FF5A5F", "#B388FF", "#FF9F43")
 
 fun parseColor(hex: String, fallback: Color = Color(0xFF4CC9F0)): Color =
     try {
@@ -217,7 +214,8 @@ private fun ProfileSetup() {
     val busy by Social.busy.collectAsState()
     var name by remember { mutableStateOf("") }
     var spoken by remember { mutableStateOf("") }
-    var colorIdx by remember { mutableIntStateOf(0) }
+    var color by remember { mutableStateOf(PROFILE_COLORS[0]) }
+    var avatar by remember { mutableStateOf(app.pwdr.social.Avatar.DEFAULT) }
 
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Dein Profil", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
@@ -238,21 +236,10 @@ private fun ProfileSetup() {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                COLORS.forEachIndexed { i, hex ->
-                    Box(
-                        Modifier
-                            .size(36.dp)
-                            .background(parseColor(hex), CircleShape)
-                            .clickable { colorIdx = i }
-                            .then(
-                                if (i == colorIdx) Modifier.padding(3.dp).background(MaterialTheme.colorScheme.surface, CircleShape).padding(3.dp).background(parseColor(hex), CircleShape)
-                                else Modifier,
-                            ),
-                    )
-                }
-            }
-            Button(onClick = { Social.saveProfile(name, COLORS[colorIdx], spoken) }, enabled = !busy && name.isNotBlank()) {
+            ColorRow(color) { color = it }
+            Text("Deine Figur auf der Karte", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            AvatarGrid(avatar, color) { avatar = it }
+            Button(onClick = { Social.saveProfile(name, color, spoken, avatar.key) }, enabled = !busy && name.isNotBlank()) {
                 Text("Speichern")
             }
         }
@@ -282,6 +269,7 @@ internal fun FriendsContent() {
     var muted by remember { mutableStateOf(voiceStore.load().mutedFriendIds) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf<Friend?>(null) }
+    var editProfile by remember { mutableStateOf(false) }
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
             delay(10_000)
@@ -321,15 +309,33 @@ internal fun FriendsContent() {
         )
     }
 
+    val me = profile
+    if (editProfile && me != null) {
+        ProfileEditDialog(
+            me,
+            busy,
+            onSave = { n, c, sp, av -> editProfile = false; Social.saveProfile(n, c, sp, av) },
+            onDismiss = { editProfile = false },
+        )
+    }
+
     LazyColumn(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(14.dp).background(parseColor(profile?.color.orEmpty()), CircleShape))
-                Spacer(Modifier.size(8.dp))
-                Text(profile?.displayName.orEmpty(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                Row(
+                    Modifier.clickable(enabled = profile != null) { editProfile = true },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AvatarImage(profile?.avatar, profile?.color ?: PROFILE_COLORS[0], 44.dp)
+                    Spacer(Modifier.size(10.dp))
+                    Column {
+                        Text(profile?.displayName.orEmpty(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                        Text("Profil und Figur ändern", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = Social::signOut) { Text("Abmelden") }
             }
@@ -513,7 +519,7 @@ private fun FriendRow(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(14.dp).background(parseColor(friend.color), CircleShape))
+            AvatarImage(friend.avatar, friend.color, 30.dp)
             Spacer(Modifier.size(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(friend.displayName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)

@@ -530,7 +530,7 @@ private fun GroupDetail(groupId: String, onBack: () -> Unit) {
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(14.dp).background(parseColor(m.color), CircleShape))
+                AvatarImage(m.avatar, m.color, 30.dp)
                 Spacer(Modifier.size(8.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

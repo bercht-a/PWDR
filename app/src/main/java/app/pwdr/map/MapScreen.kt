@@ -41,14 +41,15 @@ import androidx.compose.foundation.clickable
 import app.pwdr.social.AuthState
 import app.pwdr.social.FriendsOnMap
 import app.pwdr.social.Social
-import app.pwdr.ui.parseColor
+import app.pwdr.ui.AvatarImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
-import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.SymbolLayer
+import androidx.compose.ui.draw.alpha
 import app.pwdr.data.OsmRepository
 import app.pwdr.data.PwdrDatabase
 import app.pwdr.osm.OsmGeoJson
@@ -377,9 +378,10 @@ internal fun OsmLayersEffect(style: Style?) {
     }
 }
 
-/** Freunde als Punkte in ihrer Profilfarbe, ausgegraut wenn die Position älter als 60 s ist. */
+/** Freunde als ihre Figur in Profilfarbe, blass wenn die Position älter als 60 s ist. */
 @Composable
 internal fun FriendsLayerEffect(style: Style?) {
+    val density = LocalContext.current.resources.displayMetrics.density
     val live by Social.live.collectAsState()
     val people by Social.people.collectAsState()
     val friends = remember(people) { people.map { it.friend } }
@@ -391,8 +393,9 @@ internal fun FriendsLayerEffect(style: Style?) {
     }
     LaunchedEffect(style, live, friends, now) {
         val st = style ?: return@LaunchedEffect
-        val json = FriendsOnMap.geoJson(FriendsOnMap.markers(live, friends, now))
-        val data = FeatureCollection.fromJson(json)
+        val markers = FriendsOnMap.markers(live, friends, now)
+        markers.forEach { AvatarIcons.ensureInStyle(st, it.avatar, it.color, density) }
+        val data = FeatureCollection.fromJson(FriendsOnMap.geoJson(markers))
         val existing = st.getSourceAs<GeoJsonSource>("friends")
         if (existing != null) {
             existing.setGeoJson(data)
@@ -400,13 +403,11 @@ internal fun FriendsLayerEffect(style: Style?) {
         }
         st.addSource(GeoJsonSource("friends", data))
         st.addLayer(
-            CircleLayer("friends-dot", "friends").withProperties(
-                PropertyFactory.circleColor(Expression.toColor(Expression.get("color"))),
-                PropertyFactory.circleRadius(10f),
-                PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
-                PropertyFactory.circleStrokeWidth(3f),
-                PropertyFactory.circleOpacity(Expression.switchCase(Expression.get("stale"), Expression.literal(0.4f), Expression.literal(1f))),
-                PropertyFactory.circleStrokeOpacity(Expression.switchCase(Expression.get("stale"), Expression.literal(0.4f), Expression.literal(1f))),
+            SymbolLayer("friends-avatar", "friends").withProperties(
+                PropertyFactory.iconImage(Expression.get("icon")),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true),
+                PropertyFactory.iconOpacity(Expression.switchCase(Expression.get("stale"), Expression.literal(0.45f), Expression.literal(1f))),
             ),
         )
     }
@@ -430,14 +431,7 @@ internal fun FriendsLegend(modifier: Modifier = Modifier) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             markers.forEach { m ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        Modifier
-                            .size(10.dp)
-                            .background(
-                                parseColor(m.color).copy(alpha = if (m.stale) 0.4f else 1f),
-                                androidx.compose.foundation.shape.CircleShape,
-                            ),
-                    )
+                    AvatarImage(m.avatar, m.color, 22.dp, Modifier.alpha(if (m.stale) 0.45f else 1f))
                     Text(
                         listOfNotNull(m.name, FriendsOnMap.stateText(m).takeIf { !m.stale }, m.ageText).joinToString(" · "),
                         style = MaterialTheme.typography.labelMedium,
@@ -568,6 +562,22 @@ private fun PwdrMap(
     OsmLayersEffect(style)
     ReportsLayerEffect(style)
     FriendsLayerEffect(style)
+    val profile by Social.profile.collectAsState()
+    val density = context.resources.displayMetrics.density
+    // Eigene Position als eigene Figur, sobald ein Profil da ist. Ohne Profil bleibt der übliche Punkt.
+    fun locationOptions(s: Style): LocationComponentOptions {
+        val b = LocationComponentOptions.builder(context).pulseEnabled(true)
+        profile?.let { pr ->
+            val name = AvatarIcons.ensureInStyle(s, pr.avatar, pr.color, density)
+            b.foregroundName(name).foregroundStaleName(name)
+        }
+        return b.build()
+    }
+    LaunchedEffect(map, style, profile?.avatar, profile?.color) {
+        val m = map ?: return@LaunchedEffect
+        val s = style ?: return@LaunchedEffect
+        if (m.locationComponent.isLocationComponentActivated) m.locationComponent.applyStyle(locationOptions(s))
+    }
     LaunchedEffect(style, base, slope) { style?.let { applyBaseMap(it, base, slope) } }
     LaunchedEffect(style, avalanche) { style?.let { applyAvalanche(it, avalanche) } }
 
@@ -577,11 +587,7 @@ private fun PwdrMap(
         val s = style
         if (m != null && s != null && locationEnabled) {
             val options = LocationComponentActivationOptions.builder(context, s)
-                .locationComponentOptions(
-                    LocationComponentOptions.builder(context)
-                        .pulseEnabled(true)
-                        .build(),
-                )
+                .locationComponentOptions(locationOptions(s))
                 .useDefaultLocationEngine(true)
                 .build()
             m.locationComponent.apply {

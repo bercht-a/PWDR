@@ -34,8 +34,11 @@ run seed_pre_0007.sql
 run ../supabase/migrations/0007_approval.sql
 run ../supabase/migrations/0008_report_author_lunch.sql
 run ../supabase/migrations/0008_report_author_lunch.sql
+run ../supabase/migrations/0009_profile_avatar.sql
+run ../supabase/migrations/0009_profile_avatar.sql
 run 10_rls_tests.sql
 run 11_reports_tests.sql
 run 12_groups_tests.sql
 run 13_approval_tests.sql
 run 14_report_author_tests.sql
+run 15_profile_avatar_tests.sql

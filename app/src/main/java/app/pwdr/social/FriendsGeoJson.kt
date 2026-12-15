@@ -15,6 +15,8 @@ data class FriendMarker(
     val state: String? = null,
     /** Geschwindigkeit in m/s, sofern bekannt. */
     val speedMs: Double? = null,
+    /** Schlüssel aus [Avatar], null = Standardfigur. */
+    val avatar: String? = null,
 )
 
 /**
@@ -35,8 +37,8 @@ object FriendsOnMap {
             }
             when (FriendFreshness.of(updated, nowMs)) {
                 Freshness.HIDDEN -> null
-                Freshness.STALE -> FriendMarker(friend.friendId, friend.displayName, friend.color, lat, lon, true, FriendFreshness.ageLabel(updated, nowMs), row.state, row.speed)
-                Freshness.FRESH -> FriendMarker(friend.friendId, friend.displayName, friend.color, lat, lon, false, FriendFreshness.ageLabel(updated, nowMs), row.state, row.speed)
+                Freshness.STALE -> FriendMarker(friend.friendId, friend.displayName, friend.color, lat, lon, true, FriendFreshness.ageLabel(updated, nowMs), row.state, row.speed, friend.avatar)
+                Freshness.FRESH -> FriendMarker(friend.friendId, friend.displayName, friend.color, lat, lon, false, FriendFreshness.ageLabel(updated, nowMs), row.state, row.speed, friend.avatar)
             }
         }.sortedBy { it.name }
     }
@@ -49,12 +51,12 @@ object FriendsOnMap {
         else -> null
     }
 
-    /** GeoJSON mit den Eigenschaften name, color und stale (für die Kartenebene). */
+    /** GeoJSON mit den Eigenschaften name, color, stale und icon (Bildname der Figur, siehe [Avatar.imageName]). */
     fun geoJson(markers: List<FriendMarker>): String {
         val sb = StringBuilder("""{"type":"FeatureCollection","features":[""")
         markers.forEachIndexed { i, m ->
             if (i > 0) sb.append(',')
-            sb.append("""{"type":"Feature","properties":{"name":${quote(m.name)},"color":${quote(m.color)},"stale":${m.stale}},""")
+            sb.append("""{"type":"Feature","properties":{"name":${quote(m.name)},"color":${quote(m.color)},"stale":${m.stale},"icon":${quote(Avatar.imageName(m.avatar, m.color))}},""")
             sb.append("\"geometry\":{\"type\":\"Point\",\"coordinates\":")
             sb.append(String.format(Locale.ROOT, "[%.6f,%.6f]}}", m.lon, m.lat))
         }

@@ -50,6 +50,16 @@ class FriendsOnMapTest {
     }
 
     @Test
+    fun geoJsonCarriesAvatarImageName() {
+        val yeti = anna.copy(avatar = "yeti")
+        val json = JSONObject(FriendsOnMap.geoJson(FriendsOnMap.markers(mapOf("a" to row("a", 5)), listOf(yeti), now)))
+        assertEquals("avatar-yeti-ff5a5f", json.getJSONArray("features").getJSONObject(0).getJSONObject("properties").getString("icon"))
+        // Ohne Wahl: Standardfigur
+        val plain = JSONObject(FriendsOnMap.geoJson(FriendsOnMap.markers(mapOf("a" to row("a", 5)), listOf(anna), now)))
+        assertEquals("avatar-skier-ff5a5f", plain.getJSONArray("features").getJSONObject(0).getJSONObject("properties").getString("icon"))
+    }
+
+    @Test
     fun emptyGivesEmptyCollection() {
         assertEquals(0, JSONObject(FriendsOnMap.geoJson(emptyList())).getJSONArray("features").length())
     }

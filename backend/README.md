@@ -19,6 +19,9 @@ Backend für Freunde und Live-Standort, siehe PLAN.md Abschnitt 5c. Die privaten
      die Migration lässt sich aber schon einspielen. Sie ändert `can_view_location`, `delete_account` und `cleanup_expired`.
    - `0007_approval.sql`: Freigabe neuer Konten durch einen Admin (Tabellen `approvals` und `admins`, Sperre vor jeder Anfrage,
      Admin-Funktionen). **Nur einmal ausführen** und danach die Schritte unter "Freigabe neuer Konten und Captcha" erledigen.
+   - `0008_report_author_lunch.sql`: Name und Farbe des Melders bei Meldungen, Typ Mittagessen (wiederholbar).
+   - `0009_profile_avatar.sql`: Figur im Profil (Spalte `avatar`), in `list_friends` und `list_group_members` (wiederholbar).
+     Ohne diese Migration speichert die App das Profil ohne Figur und zeigt alle als Carver.
 
    Danach unter *Database > Extensions* prüfen, dass `postgis`, `pgcrypto` und `pg_cron` aktiv sind
    (`pg_cron` ggf. einschalten und die letzte Anweisung von 0001 mit `cron.schedule(...)` einzeln ausführen).
@@ -149,6 +152,8 @@ Die Tests prüfen vor allem, was **nicht** sichtbar sein darf: Fremde, Blockiert
 | `supabase/migrations/0006_groups.sql` | Gruppen: Tabellen, Funktionen, Sichtbarkeit über gemeinsame Gruppen |
 | `supabase/migrations/0007_approval.sql` | Freigabe neuer Konten: Sperre vor jeder Anfrage, Admin-Funktionen |
 | `test/13_approval_tests.sql` | Tests der Freigabe (Sperre, Admin, Standort nur für Freigegebene) |
+| `supabase/migrations/0009_profile_avatar.sql` | Figur im Profil, ausgegeben in Freundes- und Mitgliederliste |
+| `test/15_profile_avatar_tests.sql` | Tests der Figur (erlaubte Werte, Sichtbarkeit) |
 | `supabase/email/` | E-Mail-Vorlagen (Magic link, Confirm signup, Invite user) |
 | `supabase/migrations/0004_reports.sql` | Meldungen: Tabellen, Funktionen, Aufräumen |
 | `test/run-tests.sh` | Startet Docker-Postgres und führt alles aus |
