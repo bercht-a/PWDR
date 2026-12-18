@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.withContext
 
 /**
@@ -59,12 +60,17 @@ class TrackingService : Service() {
     private var batteryStart: Int? = null
     private var voice: VoiceController? = null
     private var shareSender: ShareSender? = null
-    private var sessionId: Long = -1
-    private var lastAlt = 0.0
+    /** Wird nur in Aufträgen von [writer] gesetzt und gelesen. */
+    @Volatile private var sessionId: Long = -1
+    private var altFill = AltitudeFill()
     @Volatile private var lastFix: Sample? = null
     private var reportJob: kotlinx.coroutines.Job? = null
+    /** Alles nach dem Anlegen der Session (Freigabe, Sprachausgabe, Meldungen, Standort-Updates). */
+    private var setupJob: kotlinx.coroutines.Job? = null
+    /** Datenbank-Schreibvorgänge der Aufzeichnung, strikt nacheinander (Session anlegen, Punkte, Abschluss). */
+    private val writer = SerialWriter(scope)
     private val buffer = mutableListOf<Sample>()
-    private var recording = false
+    @Volatile private var recording = false
 
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -105,6 +111,9 @@ class TrackingService : Service() {
 
         recorder = LiveRecorder()
         baro = BarometerAltitude()
+        altFill = AltitudeFill()
+        lastFix = null
+        sessionId = -1
         val gPrefs = GForcePrefs(this)
         gForceOn = gPrefs.enabled
         carry = gPrefs.position
@@ -115,13 +124,16 @@ class TrackingService : Service() {
         voice = VoiceController(this)
         shareSender = ShareSender(scope)
         TrackingStore.setRecording(true)
-        scope.launch {
-            sessionId = repository.startSession(
-                System.currentTimeMillis(),
-                gForce = gForceOn,
-                carry = if (gForceOn) carry.key else null,
-                batteryStartPct = batteryStart,
-            )
+        val startMs = System.currentTimeMillis()
+        val withG = gForceOn
+        val carryKey = if (gForceOn) carry.key else null
+        val battery = batteryStart
+        val created = writer.submit {
+            sessionId = repository.startSession(startMs, gForce = withG, carry = carryKey, batteryStartPct = battery)
+        }
+        setupJob = scope.launch {
+            created.join()
+            if (!recording) return@launch
             // Freunde sehen die Position, solange die Aufzeichnung läuft (läuft parallel, Fehler stören nicht).
             launch { Social.startAutoShare() }
             val dayBase = loadDayBase()
@@ -132,7 +144,8 @@ class TrackingService : Service() {
                 .setWaitForAccurateLocation(false)
                 .build()
             withContext(Dispatchers.Main) {
-                client.requestLocationUpdates(request, callback, Looper.getMainLooper())
+                // Auf dem Main-Thread geprüft, wie stopRecording(): wurde inzwischen gestoppt, nicht mehr anmelden.
+                if (recording) client.requestLocationUpdates(request, callback, Looper.getMainLooper())
             }
         }
     }
@@ -187,7 +200,6 @@ class TrackingService : Service() {
         val accuracy = if (loc.hasAccuracy()) loc.accuracy else 50f
         val gpsAlt = if (loc.hasAltitude()) loc.altitude else null
         val fused = baro.altitude(loc.time, gpsAlt, accuracy)
-        if (fused != null) lastAlt = fused
         val prev = lastFix
         val speed = when {
             loc.hasSpeed() -> loc.speed.toDouble()
@@ -202,7 +214,8 @@ class TrackingService : Service() {
             timeMs = loc.time,
             lat = loc.latitude,
             lon = loc.longitude,
-            altM = lastAlt,
+            // Platzhalter: die echte Höhe setzt altFill, Punkte ohne bekannte Höhe hält es zurück.
+            altM = fused ?: 0.0,
             speedMs = speed,
             accuracyM = accuracy,
             gpsAltM = gpsAlt,
@@ -210,13 +223,22 @@ class TrackingService : Service() {
             gMean = g?.mean,
         )
         lastFix = sample
-        val live = recorder.onSample(sample)
+        val ready = altFill.offer(sample, fused)
+        if (ready.isEmpty()) {
+            // Noch keine Höhe: Position trotzdem live teilen, Auswertung und Speichern folgen mit der ersten Höhe.
+            shareSender?.onLocation(loc, TrackingStore.live.value.activity)
+            return
+        }
+        var live = TrackingStore.live.value
+        for (s in ready) {
+            live = recorder.onSample(s)
+            buffer.add(s)
+        }
         TrackingStore.update(live)
         voice?.onLive(live, loc.time)
         shareSender?.onLocation(loc, live.activity)
-        voice?.onPosition(loc.latitude, loc.longitude, if (loc.hasAltitude()) loc.altitude else null, live.activity)
+        voice?.onPosition(loc.latitude, loc.longitude, gpsAlt, live.activity)
 
-        buffer.add(sample)
         if (buffer.size >= FLUSH_EVERY) flush()
     }
 
@@ -277,11 +299,11 @@ class TrackingService : Service() {
     }
 
     private fun flush() {
-        if (buffer.isEmpty() || sessionId < 0) return
+        if (buffer.isEmpty()) return
         val batch = buffer.toList()
         buffer.clear()
-        val id = sessionId
-        scope.launch { repository.appendPoints(id, batch) }
+        // Läuft nach dem Anlegen der Session und vor dem Abschluss, siehe [writer].
+        writer.submit { sessionId.takeIf { it >= 0 }?.let { repository.appendPoints(it, batch) } }
     }
 
     private fun stopRecording() {
@@ -299,16 +321,24 @@ class TrackingService : Service() {
         voice = null
         val batch = buffer.toList()
         buffer.clear()
-        val id = sessionId
         val endMs = System.currentTimeMillis()
         val batteryEnd = batteryPercent()
-        scope.launch {
-            // Mit dem Ende der Aufzeichnung endet die Freigabe (PLAN.md 5c), die Live-Zeile wird gelöscht.
-            Social.stopShareQuietly()
+        val setup = setupJob
+        setupJob = null
+        // Abschluss erst nach allen früheren Schreibaufträgen (Session anlegen, offene Punkte-Chargen).
+        val finished = writer.submit {
+            val id = sessionId
             if (id >= 0) {
                 repository.appendPoints(id, batch)
                 repository.finishSession(id, endMs, batteryEnd)
             }
+        }
+        scope.launch {
+            // Ein noch laufender Start (z. B. Stopp direkt nach Start) darf die Freigabe nicht danach einschalten.
+            setup?.cancelAndJoin()
+            // Mit dem Ende der Aufzeichnung endet die Freigabe (PLAN.md 5c), die Live-Zeile wird gelöscht.
+            Social.stopShareQuietly()
+            finished.join()
             withContext(Dispatchers.Main) {
                 TrackingStore.setRecording(false)
                 wakeLock?.let { if (it.isHeld) it.release() }
