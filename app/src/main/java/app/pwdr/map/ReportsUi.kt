@@ -129,7 +129,7 @@ internal fun ReportComposeDialog(lat: Double, lon: Double, onDone: (String?) -> 
                     ) {
                         RadioButton(selected = type == t, onClick = { type = t })
                         Text(t.label, Modifier.weight(1f))
-                        Text("${t.ttlHours} h", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${t.ttlHours} h sichtbar", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 OutlinedTextField(
