@@ -463,7 +463,13 @@ private fun GroupDetail(groupId: String, onBack: () -> Unit) {
                 TextButton(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, GroupTexts.inviteShareText(code, group.name, INVITE_MAX_USES))
+                        putExtra(
+                            Intent.EXTRA_TEXT,
+                            app.pwdr.social.AppDownload.withDownload(
+                                GroupTexts.inviteShareText(code, group.name, INVITE_MAX_USES),
+                                app.pwdr.social.AppDownload.installedVersion(context),
+                            ),
+                        )
                     }
                     context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }) { Text("Teilen") }

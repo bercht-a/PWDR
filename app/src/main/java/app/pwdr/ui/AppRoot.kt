@@ -13,6 +13,8 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,6 +40,16 @@ fun AppRoot() {
     var selected by rememberSaveable { mutableIntStateOf(Tab.RECORD.ordinal) }
     val invitations by Social.invitations.collectAsState()
     val approval by Social.approval.collectAsState()
+    // Nur solange die App sichtbar ist: was hier zu sehen war, meldet die Hintergrundabfrage nicht nochmals.
+    val visibleApproval by Social.approval.collectAsStateWithLifecycle()
+    LaunchedEffect(visibleApproval) { Social.markApprovalSeen(visibleApproval) }
+    val openFriends by Social.openFriendsRequest.collectAsState()
+    LaunchedEffect(openFriends) {
+        if (openFriends) {
+            selected = Tab.FRIENDS.ordinal
+            Social.openFriendsRequest.value = false
+        }
+    }
     val friendsBadge = app.pwdr.social.ApprovalLogic.badge(approval.pendingCount, invitations.size)
 
     Scaffold(

@@ -463,7 +463,10 @@ internal fun FriendsContent() {
                                 type = "text/plain"
                                 putExtra(
                                     Intent.EXTRA_TEXT,
-                                    "Komm zu PWDR! Code: $inviteCode (24 Stunden gültig) oder Link: pwdr://join/$inviteCode",
+                                    app.pwdr.social.AppDownload.withDownload(
+                                        "Komm zu PWDR! Code: $inviteCode (24 Stunden gültig) oder Link: pwdr://join/$inviteCode",
+                                        app.pwdr.social.AppDownload.installedVersion(context),
+                                    ),
                                 )
                             }
                             context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

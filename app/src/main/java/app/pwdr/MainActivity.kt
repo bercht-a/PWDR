@@ -40,6 +40,9 @@ class MainActivity : FragmentActivity() {
 
         // Einmal am Tag nach einer neueren Version auf GitHub schauen (ohne Netz still).
         app.pwdr.update.UpdateChecker.init(applicationContext)
+
+        // Etwa alle 15 Minuten im Hintergrund nach der Kontofreigabe schauen (Hinweis für Admin und neue Konten).
+        app.pwdr.social.ApprovalCheckWorker.schedule(applicationContext)
         lifecycleScope.launch { app.pwdr.update.UpdateChecker.checkIfDue() }
 
         // Aufzeichnungen, die nicht sauber beendet wurden (Absturz), nachträglich auswerten.

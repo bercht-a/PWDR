@@ -1,5 +1,10 @@
 package app.pwdr.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,6 +21,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pwdr.social.ApprovalLogic
@@ -34,6 +41,16 @@ import app.pwdr.social.Social
 internal fun PendingApprovalCard() {
     val busy by Social.busy.collectAsState()
     var confirmDelete by remember { mutableStateOf(false) }
+    // Benachrichtigungen erlauben, damit der Hinweis "Dein Konto ist freigegeben" ankommt (ApprovalCheckWorker).
+    val context = LocalContext.current
+    val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Freunde", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
         Column(
@@ -50,6 +67,11 @@ internal fun PendingApprovalCard() {
                 color = MaterialTheme.colorScheme.primary,
             )
             Text(ApprovalLogic.PENDING_TEXT, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                "Sobald dein Konto freigegeben ist, kommt eine Benachrichtigung (wenn Benachrichtigungen für PWDR erlaubt sind).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Button(onClick = Social::refresh, enabled = !busy) { Text("Neu prüfen") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = Social::signOut) { Text("Abmelden") }

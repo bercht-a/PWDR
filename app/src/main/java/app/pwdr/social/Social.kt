@@ -144,10 +144,19 @@ object Social {
     /** Freunde, mit denen nie geteilt wird. */
     val excluded: StateFlow<Set<String>> = _excluded.asStateFlow()
 
+    /** Intent-Extra der Benachrichtigungen zur Freigabe: App im Tab Freunde öffnen. */
+    const val EXTRA_OPEN_FRIENDS = "app.pwdr.OPEN_FRIENDS"
+
+    /** Der Tab Freunde soll sich öffnen (aus einer Benachrichtigung). Die Oberfläche setzt es nach dem Wechsel zurück. */
+    val openFriendsRequest = MutableStateFlow(false)
+
+    private var approvalPrefs: ApprovalPrefs? = null
+
     /** Einmal beim App-Start aufrufen. */
     fun start(context: Context) {
         if (started) return
         started = true
+        approvalPrefs = ApprovalPrefs(context)
         val prefs = SharePrefs(context)
         sharePrefs = prefs
         _autoShare.value = prefs.autoShare
@@ -164,6 +173,8 @@ object Social {
                     is SessionStatus.Initializing -> _authState.value = AuthState.LOADING
                     is SessionStatus.NotAuthenticated -> {
                         _authState.value = AuthState.SIGNED_OUT
+                        // Ein anderes Konto auf diesem Gerät beginnt bei den Freigabe-Hinweisen von vorn.
+                        approvalPrefs?.clear()
                         stopRealtime()
                         stopGroupsLoop()
                         clearLocalState()
@@ -177,6 +188,10 @@ object Social {
 
     fun handleDeepLink(intent: Intent?) {
         intent ?: return
+        if (intent.getBooleanExtra(EXTRA_OPEN_FRIENDS, false)) {
+            intent.removeExtra(EXTRA_OPEN_FRIENDS)
+            openFriendsRequest.value = true
+        }
         val data = intent.data ?: return
         // pwdr://join/CODE (Freund) und pwdr://group/CODE (Gruppe): beides läuft über denselben Code-Weg.
         if (data.scheme == SupabaseConfig.AUTH_SCHEME && (data.host == "join" || data.host == "group")) {
@@ -192,6 +207,11 @@ object Social {
                 _message.value = "Der Anmelde-Link ist ungültig oder abgelaufen. Bitte einen neuen anfordern."
             }
         }
+    }
+
+    /** Die sichtbare App zeigt diesen Stand der Freigabe: dafür keine Benachrichtigung mehr. */
+    fun markApprovalSeen(state: ApprovalState) {
+        approvalPrefs?.markSeen(state)
     }
 
     fun clearMessage() {
