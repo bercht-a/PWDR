@@ -51,6 +51,20 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        // Robolectric (Room-Migrationstest) braucht die Android-Ressourcen und Assets im Unit-Test.
+        unitTests.isIncludeAndroidResources = true
+    }
+
+    // Room-Schemas (eine JSON-Datei je Datenbankversion) für den Migrationstest. Robolectric sieht nur die Assets der
+    // App-Variante, deshalb in debug (rund 30 KB in der Debug-APK); die Release-APK enthält sie nicht.
+    sourceSets.getByName("debug").assets.directories.add("$projectDir/schemas")
+}
+
+ksp {
+    // Room schreibt bei jedem Build das Schema der aktuellen Version nach app/schemas (eingecheckt).
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 kotlin {
@@ -92,4 +106,7 @@ dependencies {
     testImplementation("org.json:json:20240303")
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }
