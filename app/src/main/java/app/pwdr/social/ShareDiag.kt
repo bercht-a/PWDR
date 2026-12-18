@@ -27,7 +27,8 @@ object ShareDiagText {
             else -> "Freigabe: nicht aktiv" + (d.startNote?.let { " ($it)" } ?: "")
         }
         out += when {
-            d.lastSentMs != null -> "Zuletzt gesendet: ${FriendFreshness.ageLabel(d.lastSentMs, nowMs)} (${d.sentCount}×)"
+            d.lastSentMs != null -> "Zuletzt gesendet: ${FriendFreshness.ageLabel(d.lastSentMs, nowMs)} (${d.sentCount}×)" +
+                (d.skipNote?.takeIf { recording && shareActive }?.let { " ($it)" } ?: "")
             recording && shareActive -> "Noch nichts gesendet" + (d.skipNote?.let { " ($it)" } ?: "")
             else -> "Noch nichts gesendet"
         }

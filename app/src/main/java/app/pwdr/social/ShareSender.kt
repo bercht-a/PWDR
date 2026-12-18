@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
  */
 class ShareSender(private val scope: CoroutineScope) {
     private val scheduler = ShareScheduler()
+    private val accuracyGate = ShareAccuracyGate()
     private var inFlight = false
     private var lastSessionId: String? = null
 
@@ -23,12 +24,12 @@ class ShareSender(private val scope: CoroutineScope) {
         if (share.sessionId != lastSessionId) {
             lastSessionId = share.sessionId
             scheduler.reset()
+            accuracyGate.reset()
         }
-        if (loc.hasAccuracy() && loc.accuracy > MAX_ACCURACY_M) {
-            Social.reportSkip("GPS zu ungenau: ${loc.accuracy.toInt()} m")
-            return
-        }
-        Social.reportSkip(null)
+        val accuracy = if (loc.hasAccuracy()) loc.accuracy else null
+        val decision = accuracyGate.decide(accuracy, nowMs)
+        Social.reportSkip(accuracyGate.note(decision, accuracy))
+        if (decision == ShareAccuracyGate.Decision.SKIP) return
 
         val nearest = nearestFriendM(loc, nowMs)
         if (!scheduler.onFix(loc.latitude, loc.longitude, activity, nearest, nowMs)) return
@@ -70,14 +71,12 @@ class ShareSender(private val scope: CoroutineScope) {
                 } catch (e: Exception) {
                     return@mapNotNull null
                 }
-                if (FriendFreshness.of(updated, nowMs) != Freshness.FRESH) null
+                if (FriendFreshness.of(updated, nowMs) != Freshness.FRESH || ShareAccuracyGate.isCoarse(row.accuracy)) null
                 else haversineM(loc.latitude, loc.longitude, lat, lon)
             }
             .minOrNull()
 
     private companion object {
         const val TAG = "PWDR-Share"
-        /** Ungenaue Positionen werden nicht geteilt, sie würden Freunde in die Irre führen. */
-        const val MAX_ACCURACY_M = 50f
     }
 }

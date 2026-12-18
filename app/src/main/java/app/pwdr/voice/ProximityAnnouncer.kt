@@ -97,6 +97,8 @@ class ProximityAnnouncer(
             val byId = friends.filter { it.status == "accepted" }.associateBy { it.friendId }
             return live.values.mapNotNull { row ->
                 val friend = byId[row.userId] ?: return@mapNotNull null
+                // Ungefähre Positionen (Genauigkeit über 50 m) sind für "in der Nähe" zu ungenau.
+                if (app.pwdr.social.ShareAccuracyGate.isCoarse(row.accuracy)) return@mapNotNull null
                 val lat = row.lat ?: return@mapNotNull null
                 val lon = row.lon ?: return@mapNotNull null
                 val updated = try {

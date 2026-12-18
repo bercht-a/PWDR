@@ -57,6 +57,7 @@ import app.pwdr.osm.WayKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -378,7 +379,10 @@ internal fun OsmLayersEffect(style: Style?) {
     }
 }
 
-/** Freunde als ihre Figur in Profilfarbe, blass wenn die Position älter als 60 s ist. */
+/**
+ * Freunde als ihre Figur in Profilfarbe, blass wenn die Position älter als 60 s oder nur ungefähr ist.
+ * Ungefähre Positionen bekommen zusätzlich einen Genauigkeitskreis.
+ */
 @Composable
 internal fun FriendsLayerEffect(style: Style?) {
     val density = LocalContext.current.resources.displayMetrics.density
@@ -396,18 +400,35 @@ internal fun FriendsLayerEffect(style: Style?) {
         val markers = FriendsOnMap.markers(live, friends, now)
         markers.forEach { AvatarIcons.ensureInStyle(st, it.avatar, it.color, density) }
         val data = FeatureCollection.fromJson(FriendsOnMap.geoJson(markers))
+        val circles = FeatureCollection.fromJson(FriendsOnMap.accuracyGeoJson(markers))
         val existing = st.getSourceAs<GeoJsonSource>("friends")
         if (existing != null) {
             existing.setGeoJson(data)
+            st.getSourceAs<GeoJsonSource>("friends-accuracy")?.setGeoJson(circles)
             return@LaunchedEffect
         }
+        st.addSource(GeoJsonSource("friends-accuracy", circles))
+        st.addLayer(
+            FillLayer("friends-accuracy-fill", "friends-accuracy").withProperties(
+                PropertyFactory.fillColor(Expression.get("color")),
+                PropertyFactory.fillOpacity(0.12f),
+            ),
+        )
+        st.addLayer(
+            LineLayer("friends-accuracy-line", "friends-accuracy").withProperties(
+                PropertyFactory.lineColor(Expression.get("color")),
+                PropertyFactory.lineOpacity(0.6f),
+                PropertyFactory.lineWidth(1.5f),
+                PropertyFactory.lineDasharray(arrayOf(2f, 2f)),
+            ),
+        )
         st.addSource(GeoJsonSource("friends", data))
         st.addLayer(
             SymbolLayer("friends-avatar", "friends").withProperties(
                 PropertyFactory.iconImage(Expression.get("icon")),
                 PropertyFactory.iconAllowOverlap(true),
                 PropertyFactory.iconIgnorePlacement(true),
-                PropertyFactory.iconOpacity(Expression.switchCase(Expression.get("stale"), Expression.literal(0.45f), Expression.literal(1f))),
+                PropertyFactory.iconOpacity(Expression.switchCase(Expression.get("dim"), Expression.literal(0.45f), Expression.literal(1f))),
             ),
         )
     }
@@ -431,9 +452,10 @@ internal fun FriendsLegend(modifier: Modifier = Modifier) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             markers.forEach { m ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AvatarImage(m.avatar, m.color, 22.dp, Modifier.alpha(if (m.stale) 0.45f else 1f))
+                    AvatarImage(m.avatar, m.color, 22.dp, Modifier.alpha(if (m.stale || m.coarse) 0.45f else 1f))
                     Text(
-                        listOfNotNull(m.name, FriendsOnMap.stateText(m).takeIf { !m.stale }, m.ageText).joinToString(" · "),
+                        listOfNotNull(m.name, FriendsOnMap.stateText(m).takeIf { !m.stale }, FriendsOnMap.accuracyText(m), m.ageText)
+                            .joinToString(" · "),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (m.stale) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     )
