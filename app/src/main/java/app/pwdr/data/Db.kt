@@ -165,7 +165,7 @@ interface OsmDao {
     }
 }
 
-private val MIGRATION_2_3 = object : Migration(2, 3) {
+internal val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE RunEntity ADD COLUMN name TEXT")
         db.execSQL("ALTER TABLE RunEntity ADD COLUMN difficulty TEXT")
@@ -181,7 +181,7 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
-private val MIGRATION_3_4 = object : Migration(3, 4) {
+internal val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE TrackPointEntity ADD COLUMN gMax REAL")
         db.execSQL("ALTER TABLE TrackPointEntity ADD COLUMN gMean REAL")
@@ -190,7 +190,7 @@ private val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
-private val MIGRATION_4_5 = object : Migration(4, 5) {
+internal val MIGRATION_4_5 = object : Migration(4, 5) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE SessionEntity ADD COLUMN gForce INTEGER")
         db.execSQL("ALTER TABLE SessionEntity ADD COLUMN carry TEXT")
@@ -199,11 +199,17 @@ private val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
-private val MIGRATION_1_2 = object : Migration(1, 2) {
+internal val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE TrackPointEntity ADD COLUMN gpsAltM REAL")
     }
 }
+
+/**
+ * Alle Migrationen. Veröffentlicht wurden Version 3 (alpha.1 bis alpha.3) und 5 (ab alpha.4); deren Schemas liegen
+ * in app/schemas, der Weg 3 → 5 ist in PwdrMigrationTest geprüft. Neue Version: Migration hier ergänzen und testen.
+ */
+internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
 @Dao
 interface RunDao {
@@ -232,7 +238,7 @@ interface RunDao {
         ResortEntity::class, OsmWayEntity::class,
     ],
     version = 5,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class PwdrDatabase : RoomDatabase() {
     abstract fun sessions(): SessionDao
@@ -248,7 +254,7 @@ abstract class PwdrDatabase : RoomDatabase() {
                 context.applicationContext,
                 PwdrDatabase::class.java,
                 "pwdr.db",
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
+            ).addMigrations(*ALL_MIGRATIONS).build().also { instance = it }
         }
     }
 }
